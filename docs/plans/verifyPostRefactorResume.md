@@ -14,7 +14,7 @@ Ngày chốt: 2026-11-29. Bổ sung cho `docs/plans/verifyPostRefactor.md` (13 t
 | Câu hỏi | Chốt |
 |---|---|
 | Việc cần làm | Chạy tiếp kế hoạch cũ, không viết lại |
-| `HEAD_REF` mới | `dev` (`c6c42bc`) + `fix/preProd`, gộp local |
+| `HEAD_REF` mới | `dev` (`c6c42bc`) + `fix/preProd`. `fix/preProd` (`341f6ae`) đã chứa `c6c42bc` nên không cần gộp: `HEAD_REF = 341f6ae` |
 | Phạm vi | Theo rủi ro: làm đủ Task 3, 8, 4, 6, 10, 13; rút gọn Task 7 và 11 |
 | Cách chuyển kết quả | Merge vào nhánh `verify/post-refactor` đang có (cách A) |
 | Cách chạy | Mỗi task một agent con; người điều phối rà bằng chứng giữa các task |
