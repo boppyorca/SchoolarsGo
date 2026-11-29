@@ -120,7 +120,7 @@ Header của mọi route trừ `/health`:
     "score": 0.82,
     "reasons": [
       { "kind": "field", "text": "Hướng Data Science của bạn gần với nội dung học bổng" },
-      { "kind": "requirement", "text": "IELTS 7.0 của bạn vượt yêu cầu 6.5" },
+      { "kind": "requirement", "text": "IELTS 7.0 của bạn đạt yêu cầu 6.5" },
       { "kind": "experience", "text": "Kinh nghiệm \"2 năm làm backend\" liên quan tới học bổng" }
     ]
   }],
@@ -166,10 +166,10 @@ Thân lỗi: `{ "error": { "code": "INVALID_REQUEST", "message": "…" } }`.
 
 ### Kiểm soát thay đổi
 
-- `contracts/rank/` gồm: `rank.request.json`, `rank.response.json`, `similar.request.json`, `similar.response.json`, `error.*.json`.
-- **BE:** zod của `rankClient` parse được các response mẫu. Từ một hồ sơ cố định, BE dựng ra đúng `rank.request.json`.
+- `contracts/rank/` gồm: `health.json`, `rankRequest.json`, `rankResponse.json`, `similarRequest.json`, `similarResponse.json`, `error*.json` (tên chi tiết và nội dung: `docs/plans/aiRecommendPart1Plan.md`).
+- **BE:** zod của `rankClient` parse được các response mẫu. Từ một hồ sơ cố định, BE dựng ra đúng `rankRequest.json`.
 - **AI:** Pydantic đọc được các request mẫu. Ở `mode=mock`, response có cùng cấu trúc với mẫu.
-- **Duyệt:** PR đổi `contracts/` hoặc `docs/rankContract.md` cần đủ FE, BE và AI duyệt (CODEOWNERS). Sửa doc và file mẫu trước, sửa code sau.
+- **Duyệt:** PR đổi `contracts/` hoặc `docs/rankContract.md` cần đủ FE, BE và AI duyệt. CODEOWNERS mời cả 3 nhưng GitHub chỉ đòi 1 owner, nên luật "đủ 3 approve" ghi trong `docs/rankContract.md` và người merge tự kiểm. Sửa doc và file mẫu trước, sửa code sau.
 
 ## 4. BE
 
@@ -277,7 +277,7 @@ Gồm ngành mục tiêu (trọng số cao), ngành hiện tại, `experience`, 
 | `kind` | Điều kiện | Mẫu |
 |---|---|---|
 | `field` | độ tương đồng ngành ≥ ngưỡng | "Hướng {ngành mục tiêu} của bạn gần với nội dung học bổng" |
-| `requirement` | so `gpa4`, `certificates`, `degree` với `requirements` | "IELTS {có} của bạn vượt yêu cầu {cần}" |
+| `requirement` | so `gpa4`, `certificates`, `degree` với `requirements` | "IELTS {có} của bạn đạt yêu cầu {cần}" |
 | `experience` | tách `experience` thành đoạn, chọn đoạn gần học bổng nhất nếu ≥ ngưỡng, trích tối đa 60 ký tự | "Kinh nghiệm \"{đoạn}\" liên quan tới học bổng" |
 
 Bản `tfidf` dùng từ khóa trùng thay cho độ tương đồng.
