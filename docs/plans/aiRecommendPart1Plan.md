@@ -1459,7 +1459,7 @@ git add .github/workflows/ci.yml
 git commit -m "ci: thêm job AI (ruff + pytest, mock), luôn báo kết quả để làm check bắt buộc"
 ```
 
-Ghi chú cho người giữ repo (thuộc K2): sau khi PR này merge, thêm check `AI (ruff + pytest, mock)` vào danh sách bắt buộc của ruleset `dev` / `main`. Tên check phải khớp đúng từng ký tự.
+Ghi chú cho người giữ repo (thuộc K2): sau khi PR này merge, thêm check `AI (ruff + pytest, mock)` vào danh sách bắt buộc của ruleset `dev` / `main`. Tên check phải khớp đúng từng ký tự. Lệnh ở Phụ lục A, bước A3. Không thêm trước khi merge, vì khi đó mọi PR vào `dev` sẽ bị chặn.
 
 ---
 
@@ -1647,9 +1647,107 @@ Chạy `/verify`, sau đó chạy `/review-diff dev` (dùng `security-reviewer` 
 Báo người dùng:
 - danh sách commit (`git log --oneline origin/dev..HEAD`);
 - số test;
-- 2 việc của người giữ repo: thêm check `AI (ruff + pytest, mock)` vào ruleset, và bật "Require review from Code Owners".
+- 2 việc của người giữ repo: thêm check `AI (ruff + pytest, mock)` vào ruleset, và bật "Require review from Code Owners". Lệnh có sẵn ở Phụ lục A, bước A3.
 
 Chỉ push nhánh và mở PR vào `dev` khi người dùng yêu cầu rõ (CLAUDE.md 1.1, 1.2).
+
+---
+
+## Phụ lục A: Ruleset (K2) và việc sau khi merge Phần 1
+
+Chỉ **admin repo `HoangAnh-ToiChoi/SchoolarsGo`** chạy được các lệnh này. Tài khoản `boppyorca` chỉ có quyền push nên API trả 403 hoặc 404. Tên check là **tên job** trong `ci.yml`, phải khớp từng ký tự. `integration_id: 15368` là GitHub Actions: chỉ kết quả do Actions báo mới được tính, tránh status giả đặt bằng API.
+
+Tình trạng đọc ngày 2026-11-30:
+- `dev` chưa có rule nào.
+- Ruleset `main` (id `27615030`) đòi `CI / Build Frontend` và `CI / Lint Backen`. Không job nào có tên này, nên PR vào `main` chờ mãi.
+
+**Hệ quả với quy trình:** có `required_status_checks` thì một commit chỉ vào được `dev` khi chính commit đó đã có check xanh. Vì vậy không còn push thẳng commit merge local lên `dev` được: CLAUDE.md 1.1 bước 4 phải đổi thành "mở PR vào `dev`, CI xanh rồi bấm merge (merge commit)". Nhóm đang làm như vậy với #73 và #74.
+
+- [ ] **A1. Tạo ruleset `dev`: 4 check hiện có, cấm xóa và force-push, bắt PR + Code Owners**
+
+```bash
+cat > rulesetDev.json <<'JSON'
+{
+  "name": "Bảo vệ dev",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/dev"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 1,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": true,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false,
+        "allowed_merge_methods": ["merge"]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          { "context": "Backend (lint + test)", "integration_id": 15368 },
+          { "context": "Frontend (lint + test + build)", "integration_id": 15368 },
+          { "context": "Integration (Supabase local)", "integration_id": 15368 },
+          { "context": "Harness (hook test + quy ước)", "integration_id": 15368 }
+        ]
+      }
+    }
+  ]
+}
+JSON
+gh api -X POST repos/HoangAnh-ToiChoi/SchoolarsGo/rulesets --input rulesetDev.json --jq '.id'
+```
+
+`require_code_owner_review` chưa có tác dụng khi repo chưa có `.github/CODEOWNERS`. Sau khi Phần 1 merge, nó bắt owner duyệt các file trong `contracts/`, `docs/rankContract.md` và `ai/`.
+
+- [ ] **A2. Sửa tên check của ruleset `main` cho khớp 4 job, giữ nguyên các rule khác**
+
+```bash
+gh api repos/HoangAnh-ToiChoi/SchoolarsGo/rulesets/27615030 \
+  --jq '{name, target, enforcement, conditions, rules: [.rules[] | if .type == "required_status_checks"
+        then .parameters.required_status_checks = [
+          {context: "Backend (lint + test)", integration_id: 15368},
+          {context: "Frontend (lint + test + build)", integration_id: 15368},
+          {context: "Integration (Supabase local)", integration_id: 15368},
+          {context: "Harness (hook test + quy ước)", integration_id: 15368}]
+        else . end]}' > rulesetMain.json
+gh api -X PUT repos/HoangAnh-ToiChoi/SchoolarsGo/rulesets/27615030 --input rulesetMain.json --jq '.id'
+```
+
+Kiểm K2 đạt:
+
+```bash
+gh api repos/HoangAnh-ToiChoi/SchoolarsGo/rules/branches/dev  --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context]'
+gh api repos/HoangAnh-ToiChoi/SchoolarsGo/rules/branches/main --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context]'
+```
+Kỳ vọng: cả hai in đúng 4 tên job ở trên.
+
+- [ ] **A3. SAU KHI PR Phần 1 merge vào `dev`: thêm check AI vào cả hai ruleset**
+
+**Chưa được làm trước khi merge.** Trước đó job `AI (ruff + pytest, mock)` chưa có trên `dev`, nên check bắt buộc này không bao giờ được báo và mọi PR vào `dev` bị chặn. Làm sau khi merge thì an toàn: job luôn chạy và tự báo xanh khi PR không đụng `ai/`, `contracts/`, `ci.yml` (Task 7).
+
+Chạy cho từng id: id `dev` lấy từ kết quả A1, id `main` là `27615030`.
+
+```bash
+for ID in <id-dev> 27615030; do
+  gh api repos/HoangAnh-ToiChoi/SchoolarsGo/rulesets/$ID \
+    --jq '{name, target, enforcement, conditions, rules: [.rules[] | if .type == "required_status_checks"
+          then .parameters.required_status_checks += [{context: "AI (ruff + pytest, mock)", integration_id: 15368}]
+          else . end]}' > ruleset$ID.json
+  gh api -X PUT repos/HoangAnh-ToiChoi/SchoolarsGo/rulesets/$ID --input ruleset$ID.json --jq '.id'
+done
+```
+
+Kiểm: chạy lại 2 lệnh kiểm của A2, kỳ vọng mỗi nhánh in 5 tên. Sau đó mở một PR thử chỉ sửa `docs/` và xem job AI có báo xanh (`run=false`) để PR không bị kẹt.
+
+Ruleset `main` hiện có `pull_request` với `require_code_owner_review: false`. Nếu muốn PR release vào `main` cũng bắt Code Owners thì đổi thành `true` bằng cùng cách.
 
 ---
 
