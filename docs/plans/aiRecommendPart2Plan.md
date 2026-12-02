@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Mục tiêu:** BE xét 5 điều kiện cứng (bậc học, GPA, IELTS, quốc tịch, tuổi tối đa) của một học bổng với hồ sơ người dùng qua `GET /scholarships/:id/eligibility`; FE hiện kết quả trong khối "Bạn có đủ điều kiện?" ở trang chi tiết học bổng. Bảng quy đổi điểm (GPA thang 10 / 5 → 4, TOEFL / TOEIC → IELTS) gom về một nơi để Phần 3 dùng lại khi dựng request `/v1/rank`.
+**Mục tiêu:** BE xét 5 điều kiện cứng (bậc học, GPA, IELTS, quốc tịch, tuổi tối đa) của một học bổng với hồ sơ người dùng qua `GET /scholarships/:id/eligibility`; FE hiện kết quả trong khối "Bạn có đủ điều kiện?" ở trang chi tiết học bổng. Admin nhập được quốc tịch được nhận / tuổi tối đa của học bổng, người dùng nhập được quốc tịch / năm sinh trong hồ sơ, để hai tiêu chí này có dữ liệu. Bảng quy đổi điểm (GPA thang 10 / 5 → 4, TOEFL / TOEIC → IELTS) gom về một nơi để Phần 3 dùng lại khi dựng request `/v1/rank`.
 
 **Kiến trúc:** `constants/eligibility.js` giữ tên tiêu chí, trạng thái, danh sách cột và bảng quy đổi. `utils/eligibility.js` có hai hàm thuần `toGpa4`, `toIelts` (dùng ở ≥ 2 file). `services/eligibility.service.js` có `evaluate(profile, scholarship, today)` đồng bộ, thuần (không gọi DB) và `checkScholarship(userId, scholarshipId)` đọc song song hai model rồi gọi `evaluate`. Route `GET /scholarships/:id/eligibility` đi đúng ba lớp. FE: service + hook TanStack Query + 2 helper có test + 2 component, đủ 4 trạng thái, có dữ liệu demo.
 
@@ -22,23 +22,37 @@
 
 ---
 
-## Lệch so với spec và các quyết định đã chốt trong kế hoạch
+## Quyết định đã chốt
+
+| # | Câu hỏi | Quyết định | Ngày |
+|---|---|---|---|
+| Q1 | `eligible_nationalities` / `max_age` không có nguồn ghi | **Bổ sung vào cả form admin và form hồ sơ** (Task 6, 7, 13, 14). Luật xét **giữ đúng spec**: NULL = `unknown` ("Chưa rõ"), không phải "không giới hạn". Bộ kéo học bổng **không** tự điền (không thêm trích xuất). Ghi chú cũ trong migration 008 không sửa (migration đã chạy), nghĩa đúng ghi ở `docs/database.md` (Task 16) | 2026-12-01 |
+| Q2 | GPA thang 10 / 5 → 4 | Giữ tuyến tính (hiện hành, C10) | 2026-12-01 |
+| Q3 | Bảng TOEFL / TOEIC → IELTS | **Đã duyệt 2026-12-01:** TOEFL theo bảng ETS (94 → 7.0), TOEIC theo bảng trong `constants/eligibility.js`. Đổi điểm gợi ý theo luật ghi là thay đổi có chủ ý **C26** | 2026-12-01 |
+| Q4 | Câu kết luận khi `overall = unknown` | Giữ câu hiện tại ("Chưa đủ thông tin để kết luận, xem từng mục bên dưới.") | 2026-12-02 |
+| Q5 | Danh sách thay đổi có chủ ý ở đâu | **Đưa vào `dev`:** tạo `docs/intentionalChanges.md` trên nhánh này, chép C01–C25 có lọc (Task 16), thêm C26–C28. Cũng ghi ở CHANGELOG, `docs/api.md`, mô tả PR. Phần 3 đánh mã từ C29 | 2026-12-02 |
+| — | Trang `/recommend` cũ trong Phần 3 (POST dạng cũ, GET dạng mới, Phần 5 xóa lớp chuyển đổi) | Đã duyệt; không ảnh hưởng Phần 2 | 2026-12-02 |
+
+## Lệch so với spec và cách xử lý
 
 Code thật có vài chỗ khác với giả định của spec. Giao diện cố định vẫn giữ nguyên tên; dưới đây là chỗ lệch và cách xử lý.
 
 | # | Chỗ lệch | Xử lý trong kế hoạch |
 |---|---|---|
 | L1 | Repo **đã có** `backend/src/utils/gpa.js` xuất `toGpa4(gpa, scale)` trả `undefined` khi sai, dùng ở `profile.service.js` và `cvExtract.service.js`, kèm hằng `GPA_TARGET_SCALE`, `GPA_DECIMALS` trong `constants/cv.js`. Giao diện cố định đòi `utils/eligibility.js` có `toGpa4(value, scale)` trả `null`. | Spec 4.1 nói bảng quy đổi là "nơi quy đổi duy nhất", nên **gộp**: viết `toGpa4` mới trong `utils/eligibility.js`, chuyển 2 chỗ gọi sang, xóa `utils/gpa.js` và 2 hằng trong `constants/cv.js` (Task 2). `cvExtract` giữ hành vi cũ bằng `toGpa4(...) ?? undefined`: bản nháp CV gửi `null` thì FE gửi lại, `z.coerce.number(null)` thành GPA 0. Test hiện có (`cvExtract`, `profileUpdate`) bảo vệ hành vi. |
-| L2 | "Bảng quy đổi GPA thang 10 / 5 → 4": code hiện tại (R33, mã có chủ ý C10) quy đổi **tuyến tính** `gpa / thang × 4` (8.5/10 → 3.4, có test). | Giữ tuyến tính, không đổi sang bảng bậc thang (A/B/C). Đổi sang bảng bậc thang là quyết định của vai trò AI (câu hỏi mở Q2). |
-| L3 | `utils/helpers.js extractIeltsScore` đang tự có bảng TOEFL → IELTS riêng (94 → 7.5, 79 → 7, 40 → 5…), lệch bảng ETS công bố (94–101 → 7.0, 79–93 → 6.5, 46–59 → 5.5…). | Cho `extractIeltsScore` gọi `toIelts` (một bảng duy nhất, theo ETS). **Thay đổi hành vi có chủ ý:** gợi ý hiện tại (`recommendMatch`) đọc IELTS từ `english_level` dạng "TOEFL iBT 100" sẽ nhận 7.0 thay vì 7.5. Ghi vào CHANGELOG và mục "Thay đổi có chủ ý" (Task 12). |
-| L4 | `scholarships.eligible_nationalities` và `max_age` (migration 008) **không có nguồn nào ghi**: ingestion (`ingestion/toRow.js`) và form admin (`validations/admin.validation.js`) đều không có hai cột này. Migration 008 ghi chú "NULL = nhận mọi quốc tịch", còn spec 4.1 nói học bổng không ghi yêu cầu thì `unknown`. | Theo **spec** (giao diện cố định cũng chốt luật `overall`): NULL / mảng rỗng → `unknown`. Hệ quả: với dữ liệu hiện nay hầu hết học bổng có `overall = unknown` (không bao giờ `eligible`), trừ khi có `fail`. Câu hỏi mở Q1. Ghi vào `docs/pendingWork.md` (Task 12). |
+| L2 | "Bảng quy đổi GPA thang 10 / 5 → 4": code hiện tại (mã có chủ ý C10) quy đổi **tuyến tính** `gpa / thang × 4` (8.5/10 → 3.4, có test). | Giữ tuyến tính, không đổi sang bảng bậc thang (Q2 đã chốt). |
+| L3 | `utils/helpers.js extractIeltsScore` đang tự có bảng TOEFL → IELTS riêng (94 → 7.5, 79 → 7, 40 → 5…), lệch bảng ETS công bố (94–101 → 7.0, 79–93 → 6.5, 46–59 → 5.5…). | Cho `extractIeltsScore` gọi `toIelts` (một bảng duy nhất, theo ETS). **Thay đổi hành vi có chủ ý:** gợi ý hiện tại (`recommendMatch`) đọc IELTS từ `english_level` dạng "TOEFL iBT 100" sẽ nhận 7.0 thay vì 7.5. Đã duyệt 2026-12-01 (Q3); ghi là C26 trong `docs/intentionalChanges.md` (Task 16) và CHANGELOG (Task 17). |
+| L4 | `scholarships.eligible_nationalities` và `max_age` (migration 008) **không có nguồn nào ghi**: ingestion (`ingestion/toRow.js`) và form admin (`validations/admin.validation.js`) đều không có hai cột này. Migration 008 ghi chú "NULL = nhận mọi quốc tịch", còn spec 4.1 nói học bổng không ghi yêu cầu thì `unknown`. | Theo **spec**: NULL / mảng rỗng → `unknown` (Q1). Thêm nguồn ghi: form admin (Task 6, 13). Bộ kéo học bổng vẫn không điền nên học bổng kéo về luôn "Chưa rõ" ở hai tiêu chí này cho tới khi admin nhập; ghi vào `docs/pendingWork.md` (Task 17). Nghĩa đúng của NULL ghi ở `docs/database.md`, không sửa migration 008 (Task 16). |
 | L5 | Hồ sơ chỉ có `birth_year`, không có ngày sinh. | `maxAge` có thêm một nhánh `unknown`: sát tuổi (đủ hay không tùy ngày sinh). Chỉ `fail` khi tuổi nhỏ nhất có thể (`năm nay − năm sinh − 1`) vẫn > `max_age`, đúng luật `recommendMatch #age` đang chạy. |
 | L6 | Spec chỉ nói "không tìm thấy học bổng thì 404". | `findEligibilityById` dùng cùng điều kiện với trang chi tiết (`is_active = true` và chưa quá hạn): học bổng đã tắt / hết hạn cũng 404, để trang chi tiết và khối điều kiện nhất quán. |
 | L7 | Spec mục 6: "hook TanStack Query trong `hooks/`". | Hook chỉ một trang dùng nên đặt ở `pages/scholarshipDetail/hooks/useEligibility.js` (R11). Hàm gọi API đặt ở `services/scholarship.service.js` như spec. |
 | L8 | Hồ sơ có **hai** nguồn điểm tiếng Anh: `english_level` (chữ tự do, "IELTS 7.0") và `certificates` (JSONB `[{ type, score }]`, migration 008). | `evaluate` lấy điểm IELTS **cao nhất** từ cả hai nguồn; `have` ghi rõ nếu là điểm quy đổi: `"7.0 (quy đổi từ TOEFL iBT 100)"`. |
 | L9 | `profiles.gpa` đã lưu theo thang 4 (`profile.service #normalizeGpa`, `gpa_scale` luôn `'4.0'`). | `evaluate` gọi `toGpa4(profile.gpa)` (thang mặc định 4) chỉ để kiểm khoảng 0–4 và làm tròn; không đọc `gpa_scale`. |
-| L10 | Bản demo GitHub Pages hiện **tự đăng xuất ngay sau khi tải**: `useSessionBootstrap` gọi `GET /auth/me`, `demoAdapter` không có route này nên trả lỗi → `loggedOut()`. Không sửa thì khối mới chỉ hiện trạng thái "khách" trên demo. | Thêm route `/auth/me` vào `demoAdapter` (Task 11). Lỗi có từ trước, ghi vào Nhật ký quy tắc. |
-| L11 | Phát hiện khi chạy thử: `cn()` (tailwind-merge) **bỏ cỡ chữ tự đặt** `text-label` khi gộp với class màu `text-open-fg` (`twMerge('text-label … text-open-fg')` → mất `text-label`). | Nhãn trạng thái ghép class bằng template string, không qua `cn()`; ghi vào Nhật ký quy tắc (Task 12). |
+| L10 | Bản demo GitHub Pages hiện **tự đăng xuất ngay sau khi tải**: `useSessionBootstrap` gọi `GET /auth/me`, `demoAdapter` không có route này nên trả lỗi → `loggedOut()`. Không sửa thì khối mới chỉ hiện trạng thái "khách" trên demo. | Thêm route `/auth/me` vào `demoAdapter` (Task 15). Lỗi có từ trước, ghi vào Nhật ký quy tắc. |
+| L11 | Phát hiện khi chạy thử: `cn()` (tailwind-merge) **bỏ cỡ chữ tự đặt** `text-label` khi gộp với class màu `text-open-fg` (`twMerge('text-label … text-open-fg')` → mất `text-label`). | Nhãn trạng thái ghép class bằng template string, không qua `cn()`; ghi vào Nhật ký quy tắc (Task 17). |
+| L13 | Form hồ sơ FE: "Quốc tịch", "Năm sinh" hiện chỉ là ô **khóa** "Sắp ra mắt" (`pages/profile/constants/futureSignalFields.js`), dù BE (`profile.validation.js`, `constants/profile.js`) đã nhận hai trường. | Thành ô thật (Task 14): quốc tịch chọn từ danh sách mã ISO, năm sinh là số; validate năm sinh ở FE (1940 – năm nay). **Độ hoàn thiện hồ sơ không đổi**: FE chỉ đếm `PROFILE_SIGNAL_FIELDS`, BE `RECOMMEND_CORE_PROFILE_FIELDS` / `SUPPORTING` không có hai trường này. |
+| L14 | `PUT /profile` không xóa được `nationality` / `birth_year`: `''` sai regex / bị `z.coerce` thành 0, `null` cũng bị từ chối. | Cho `.nullable()` (Task 7); FE gửi `null` khi xóa (`toProfilePayload`, Task 14). Thay đổi có chủ ý C28. |
+| L15 | Admin: `createScholarship` / `updateScholarship` dựng SQL theo khóa đã qua zod và trả `RETURNING *` (có từ trước); form sửa đọc bản đầy đủ qua `GET /scholarships/:id` (`select('*')` có từ trước). Nhóm `/api/admin/*` chưa có swagger. | Không cần sửa model admin: thêm trường vào zod là ghi được (pg nhận mảng JS cho `TEXT[]`). Không đổi `RETURNING *` / `select('*')` cũ trong PR này (ngoài phạm vi, đã có trong danh sách quét quy ước). Swagger chỉ thêm cột vào schema `ScholarshipDetail`, `Profile`, `ProfileUpdate` (Task 8). |
 | L12 | Spec 4.1 nhắc "kèm gợi ý điền hồ sơ" cho `unknown` do hồ sơ thiếu, nhưng giao diện cố định chỉ có `{ criterion, status, need, have }`. | Quy ước đọc: `need === null` = học bổng không ghi yêu cầu; `have === null` = hồ sơ thiếu. FE (`hasProfileGap`) hiện link "Bổ sung hồ sơ để xét đủ" khi có `unknown` với `need` khác null và `have` null. Không thêm trường mới. |
 
 ---
@@ -103,9 +117,15 @@ Ghi chú cho Phần 3: `evaluate` nhận được cả số lẫn chuỗi số (
 | `frontend/src/pages/scholarshipDetail/index.jsx` | Gắn khối vào cột phụ |
 | `frontend/src/hooks/useProfile.js` | Sửa hồ sơ thì làm mới `['eligibility']` |
 | `frontend/src/utils/demo/demoData.js`, `demoAdapter.js` | Dữ liệu demo + route `/scholarships/:id/eligibility`, `/auth/me` |
-| `docs/api.md`, `CHANGELOG.md`, `docs/pendingWork.md`, `docs/frontendRules/frontendRules.md` | Tài liệu |
+| `backend/src/constants/admin.js`, `backend/src/validations/admin.validation.js` (+ `adminValidation`, `adminService` test) | Admin nhập `eligible_nationalities`, `max_age` |
+| `backend/src/validations/profile.validation.js` (+ `profileUpdate` test) | `nationality`, `birth_year` nhận `null` để xóa |
+| `backend/src/docs/swagger/schemas.js` | Cột mới ở `ScholarshipDetail`, `Profile`, `ProfileUpdate` |
+| `frontend/src/pages/admin/scholarships/constants/*`, `helpers/parseCountryCodes.js` (mới, có test), `helpers/toScholarshipForm.js`, `toScholarshipPayload.js` (+ test), `components/scholarshipFormFields` | Ô "Quốc tịch được nhận", "Tuổi tối đa" ở form admin |
+| `frontend/src/pages/profile/constants/nationalityOptions.js`, `eligibilityFields.js` (mới), `futureSignalFields.js`, `helpers/validateBirthYear.js`, `toProfilePayload.js` (mới, có test), `components/profileForm` | Ô "Quốc tịch", "Năm sinh" thật trong hồ sơ |
+| `docs/intentionalChanges.md` (mới) | Danh sách thay đổi có chủ ý trên `dev`: C01–C25 chép có lọc + C26–C28 |
+| `docs/api.md`, `docs/database.md`, `CHANGELOG.md`, `docs/pendingWork.md`, `docs/frontendRules/frontendRules.md` | Tài liệu |
 
-Giới hạn số dòng sau khi sửa (đã đo): `eligibility.service.js` 163 / 200, `scholarship.model.js` 143 / 250, `scholarship.controller.js` 30 / 100, `eligibilityPanel` 49 / 200, `eligibilityList` 38 / 200, `useEligibility.js` 31 / 150.
+Giới hạn số dòng sau khi sửa (đã đo): `eligibility.service.js` 163 / 200, `scholarship.model.js` 143 / 250, `scholarship.controller.js` 30 / 100, `eligibilityPanel` 49 / 200, `eligibilityList` 38 / 200, `useEligibility.js` 31 / 150, `profileForm` 180 / 200, `scholarshipFormFields` 70 / 200.
 
 ---
 
@@ -438,7 +458,7 @@ git commit -m "refactor: một nơi quy đổi điểm, extractIeltsScore và to
 - Modify: `backend/src/models/scholarship.model.js` (import + method mới sau `findByIdOrSlug`)
 - Modify: `backend/src/models/profile.model.js` (import + method mới cuối class)
 
-Model chỉ truy vấn, không có nghiệp vụ. Test qua model giả ở Task 4 và qua DB thật ở Task 7.
+Model chỉ truy vấn, không có nghiệp vụ. Test qua model giả ở Task 4 và qua DB thật ở Task 9.
 
 - [ ] **Bước 1: `scholarship.model.js`**
 
@@ -1016,11 +1036,193 @@ git commit -m "feat: GET /scholarships/:id/eligibility (auth, id UUID, 404 khi k
 
 ---
 
-### Task 6: Swagger và `docs/api.md`
+### Task 6: Admin nhập quốc tịch được nhận và tuổi tối đa (BE)
+
+**Files:**
+- Modify: `backend/src/constants/admin.js`
+- Modify: `backend/src/validations/admin.validation.js`
+- Test: `backend/tests/contracts/adminValidation.contract.test.js`, `backend/tests/contracts/adminService.contract.test.js`
+
+Bộ kéo học bổng (`ingestion/toRow.js`, `ingestion/store.js`) **không** điền `eligible_nationalities`, `max_age` và kế hoạch này không thêm trích xuất: hai cột chỉ do admin nhập tay. Ghi / đọc không cần sửa model: `adminModel.createScholarship` / `updateScholarship` dựng `INSERT` / `UPDATE` theo đúng các khóa đã qua zod (pg nhận mảng JS cho cột `TEXT[]`), còn form sửa của admin tải bản đầy đủ qua `GET /scholarships/:id` (`findByIdOrSlug`) nên đã có hai cột. `RETURNING *` của hai hàm admin có từ trước, không đổi trong PR này.
+
+- [ ] **Bước 1: Viết test**
+
+Thêm vào cuối `backend/tests/contracts/adminValidation.contract.test.js`:
+
+```js
+test('yêu cầu xét điều kiện: quốc tịch (mã ISO, chữ hoa, bỏ trùng) và tuổi tối đa 10–100', () => {
+  const data = adminCreateScholarshipSchema.parse({ ...BASE, eligible_nationalities: ['vn', 'LA', 'VN'], max_age: '35' });
+  assert.deepEqual(data.eligible_nationalities, ['VN', 'LA']);
+  assert.equal(data.max_age, 35);
+});
+
+test('yêu cầu xét điều kiện: danh sách rỗng hoặc null lưu NULL (Chưa rõ); tuổi null là xóa, rỗng là không gửi', () => {
+  assert.deepEqual(adminUpdateScholarshipSchema.parse({ eligible_nationalities: [] }), { eligible_nationalities: null });
+  assert.deepEqual(adminUpdateScholarshipSchema.parse({ eligible_nationalities: null, max_age: null }), { eligible_nationalities: null, max_age: null });
+  assert.equal(adminCreateScholarshipSchema.parse({ ...BASE, max_age: '' }).max_age, undefined);
+});
+
+test('yêu cầu xét điều kiện: mã quốc gia hoặc tuổi sai miền bị từ chối', () => {
+  const bad = [
+    { eligible_nationalities: ['VNM'] }, { eligible_nationalities: ['V1'] }, { eligible_nationalities: 'VN' },
+    { eligible_nationalities: Array.from({ length: 51 }, () => 'VN') },
+    { max_age: 9 }, { max_age: 101 }, { max_age: 30.5 }, { max_age: 'abc' },
+  ];
+  // Kèm một trường hợp lệ: nếu zod bỏ lặng lẽ trường sai thì parse vẫn thành công và test phải báo
+  for (const data of bad) {
+    assert.equal(adminUpdateScholarshipSchema.safeParse({ title: 'A', ...data }).success, false, JSON.stringify(data));
+  }
+});
+```
+
+Thêm vào cuối `backend/tests/contracts/adminService.contract.test.js`:
+
+```js
+test('tạo / sửa học bổng: quốc tịch và tuổi tối đa admin nhập được chuyển nguyên xuống model', async () => {
+  const calls = recordingModel({ id: 's1' });
+  await adminService.addScholarship({ title: 'A', eligible_nationalities: ['VN'], max_age: 35 });
+  await adminService.modifyScholarship('s1', { eligible_nationalities: null, max_age: null });
+  assert.deepEqual(calls[0][1].eligible_nationalities, ['VN']);
+  assert.equal(calls[0][1].max_age, 35);
+  assert.deepEqual(calls[1][2], { eligible_nationalities: null, max_age: null });
+});
+```
+
+- [ ] **Bước 2: Chạy, kỳ vọng FAIL**
+
+Run: `cd backend && node --import ./register.js --import ./tests/setupEnv.js --experimental-test-module-mocks --test tests/contracts/adminValidation.contract.test.js tests/contracts/adminService.contract.test.js`
+Kỳ vọng: 3 test validation hỏng (zod bỏ trường lạ nên `eligible_nationalities` / `max_age` là `undefined`, giá trị sai vẫn `success: true`). Test service đã qua (service chuyển nguyên dữ liệu), giữ làm lưới cho lần sửa sau.
+
+- [ ] **Bước 3: Hằng số**
+
+`backend/src/constants/admin.js`, thay dòng `export { ADMIN_DEGREE_SOURCE, ADMIN_VALID_ROLES };` bằng:
+
+```js
+// Yêu cầu xét điều kiện admin nhập tay (bộ kéo học bổng không điền). Tuổi khớp CHECK của migration 008
+const ADMIN_MAX_AGE_MIN = 10;
+const ADMIN_MAX_AGE_MAX = 100;
+const ADMIN_MAX_NATIONALITIES = 50;
+
+export { ADMIN_DEGREE_SOURCE, ADMIN_VALID_ROLES, ADMIN_MAX_AGE_MIN, ADMIN_MAX_AGE_MAX, ADMIN_MAX_NATIONALITIES };
+```
+
+- [ ] **Bước 4: Validation**
+
+`backend/src/validations/admin.validation.js`:
+
+1. Thêm import sau dòng `import { DEGREES } from './scholarship.validation.js';`:
+
+```js
+import { ADMIN_MAX_AGE_MIN, ADMIN_MAX_AGE_MAX, ADMIN_MAX_NATIONALITIES } from '~/constants/admin.js';
+import { PROFILE_NATIONALITY_PATTERN } from '~/constants/profile.js';
+```
+
+2. Đổi tên `parseAmount` thành `parseNumber` (dùng chung cho số tiền và tuổi):
+
+```js
+const parseNumber = (value) => toNumber(emptyToUndefined(value));
+const amountField = z.preprocess(parseNumber, z.number().min(0).max(MAX_AMOUNT).nullable().optional());
+```
+
+3. Thêm ngay trước dòng `// Ô ngày của trình duyệt …`:
+
+```js
+// Tuổi tối đa (migration 008). Rỗng là "không gửi", null là xóa (về "Chưa rõ")
+const maxAgeField = z.preprocess(
+  parseNumber,
+  z.number().int().min(ADMIN_MAX_AGE_MIN).max(ADMIN_MAX_AGE_MAX).nullable().optional()
+);
+
+// Mã ISO 2 chữ, đổi chữ hoa, bỏ trùng. Danh sách rỗng lưu NULL: học bổng không ghi quốc tịch → xét điều kiện "Chưa rõ"
+function toNationalityList(codes) {
+  const upper = codes.map((code) => code.toUpperCase());
+  const unique = [...new Set(upper)];
+  return unique.length > 0 ? unique : null;
+}
+const nationalitiesField = z
+  .array(z.string().regex(PROFILE_NATIONALITY_PATTERN, 'Mã quốc gia là 2 chữ cái, ví dụ VN'))
+  .max(ADMIN_MAX_NATIONALITIES)
+  .transform(toNationalityList)
+  .nullable()
+  .optional();
+```
+
+4. Trong `scholarshipFields`, thêm sau dòng `min_ielts: …`:
+
+```js
+  eligible_nationalities: nationalitiesField,
+  max_age: maxAgeField,
+```
+
+`adminUpdateScholarshipSchema` (`.partial()` + `dropUndefined`) tự nhận hai trường mới; `null` được giữ để xóa giá trị.
+
+- [ ] **Bước 5: Chạy lại, kỳ vọng PASS**
+
+Run: lệnh ở Bước 2, rồi `npm run test:contract 2>&1 | grep -E "^ℹ (tests|fail)"`.
+Kỳ vọng: file vừa chạy `fail 0`; toàn bộ contract `tests 185`, `fail 0`.
+
+- [ ] **Bước 6: Commit**
+
+```bash
+git add backend/src/constants/admin.js backend/src/validations/admin.validation.js backend/tests/contracts/adminValidation.contract.test.js backend/tests/contracts/adminService.contract.test.js
+git commit -m "feat: admin nhập quốc tịch được nhận và tuổi tối đa của học bổng"
+```
+
+---
+
+### Task 7: Hồ sơ cho xóa quốc tịch và năm sinh (BE)
+
+**Files:**
+- Modify: `backend/src/validations/profile.validation.js` (2 dòng `nationality`, `birth_year`)
+- Test: `backend/tests/contracts/profileUpdate.contract.test.js`
+
+`PUT /profile` đã nhận `nationality`, `birth_year` (migration 008), nhưng không xóa được: chuỗi rỗng sai regex / `z.coerce` thành 0 (dưới 1940) nên 400, còn `null` cũng 400. Ô hồ sơ ở Task 14 gửi `null` khi người dùng xóa. `profile.model.upsertProfile` đã ghi cả giá trị `null` (chỉ bỏ `undefined`).
+
+- [ ] **Bước 1: Viết test** — thêm vào `backend/tests/contracts/profileUpdate.contract.test.js`, ngay trước test `'PUT /profile từ chối giá trị sai miền của trường mới'`:
+
+```js
+test('PUT /profile: gửi null để xóa quốc tịch / năm sinh (không bị đổi thành 0 hay chuỗi rỗng)', () => {
+  assert.deepEqual(profileUpdateSchema.parse({ nationality: null, birth_year: null }), { nationality: null, birth_year: null });
+  assert.ok(fails({ nationality: '' }));
+  assert.ok(fails({ birth_year: '' }));
+});
+```
+
+- [ ] **Bước 2: Chạy, kỳ vọng FAIL**
+
+Run: `cd backend && node --import ./register.js --import ./tests/setupEnv.js --experimental-test-module-mocks --test tests/contracts/profileUpdate.contract.test.js`
+Kỳ vọng: 1 test hỏng (`ZodError` với `nationality: null`).
+
+- [ ] **Bước 3: Validation** — trong `backend/src/validations/profile.validation.js`, thay 2 dòng `nationality: …` và `birth_year: …` bằng:
+
+```js
+  // null = người dùng xóa giá trị (xét điều kiện về "Chưa rõ"); nullable đứng ngoài nên null không bị coerce thành 0
+  nationality: z.string().regex(PROFILE_NATIONALITY_PATTERN, 'nationality là mã quốc gia 2 chữ cái, ví dụ VN').transform(toUpperCase).nullable().optional(),
+  birth_year: z.coerce.number().int().min(PROFILE_BIRTH_YEAR_MIN).max(PROFILE_BIRTH_YEAR_MAX).nullable().optional(),
+```
+
+- [ ] **Bước 4: Chạy lại, kỳ vọng PASS**
+
+Run: lệnh ở Bước 2, rồi `npm run test:contract 2>&1 | grep -E "^ℹ (tests|fail)"`.
+Kỳ vọng: `fail 0`; toàn bộ contract `tests 186`.
+
+- [ ] **Bước 5: Commit**
+
+```bash
+git add backend/src/validations/profile.validation.js backend/tests/contracts/profileUpdate.contract.test.js
+git commit -m "feat: PUT /profile nhận null để xóa quốc tịch và năm sinh"
+```
+
+---
+
+### Task 8: Swagger và `docs/api.md`
 
 **Files:**
 - Modify: `backend/src/docs/swagger/scholarships.paths.js`
+- Modify: `backend/src/docs/swagger/schemas.js` (`ScholarshipDetail`, `Profile`, `ProfileUpdate`)
 - Modify: `docs/api.md` (sau mục `### GET /api/scholarships/:id`, và bảng "Endpoint Status")
+
+Nhóm route `/api/admin/*` chưa có trong swagger (`docs/swagger/index.js` không có file `admin.paths.js`); kế hoạch không thêm cả nhóm, chỉ khai báo hai cột mới ở schema học bổng mà form admin đọc lại qua `GET /scholarships/:id`.
 
 - [ ] **Bước 1: Swagger**
 
@@ -1088,6 +1290,42 @@ Trong `scholarshipPaths`, thêm sau mục `'/api/scholarships/{id}'`:
   },
 ```
 
+- [ ] **Bước 1b: Schema cột mới (`schemas.js`)**
+
+Thêm sau dòng `const BOOLEAN = { type: 'boolean' };`:
+
+```js
+// Cột của migration 008 dùng để xét điều kiện: null = chưa rõ (không phải "không giới hạn")
+const NULLABLE_COUNTRY_CODES = {
+  type: 'array',
+  items: { type: 'string', example: 'VN' },
+  nullable: true,
+  description: 'Mã ISO 2 chữ của quốc tịch được nhận; null = học bổng không ghi',
+};
+const NULLABLE_INTEGER = { type: 'integer', nullable: true };
+```
+
+Trong `ScholarshipDetail.properties`, thêm sau `min_ielts: NULLABLE_NUMBER,`:
+
+```js
+      eligible_nationalities: NULLABLE_COUNTRY_CODES,
+      max_age: { ...NULLABLE_INTEGER, minimum: 10, maximum: 100, description: 'Tuổi tối đa; null = không ghi' },
+```
+
+Trong `Profile.properties`, thêm sau `target_intake: NULLABLE_STRING,`:
+
+```js
+      nationality: { type: 'string', nullable: true, example: 'VN' },
+      birth_year: NULLABLE_INTEGER,
+```
+
+Trong `ProfileUpdate.properties`, thêm sau `target_intake: STRING,`:
+
+```js
+      nationality: { type: 'string', nullable: true, description: 'Mã ISO 2 chữ; null để xóa', example: 'VN' },
+      birth_year: { type: 'integer', nullable: true, description: '1940 tới năm nay; null để xóa' },
+```
+
 - [ ] **Bước 2: Kiểm đặc tả dựng được**
 
 ```bash
@@ -1095,6 +1333,12 @@ cd backend && node --import ./register.js --input-type=module -e "const { swagge
 ```
 
 Kỳ vọng: `[ '200', '400', '401', '404' ] [ 'degree', 'gpa', 'ielts', 'nationality', 'maxAge' ]`.
+
+```bash
+cd backend && node --import ./register.js --input-type=module -e "const { swaggerSpec } = await import('~/docs/swagger/index.js'); console.log(Object.keys(swaggerSpec.schemas.ScholarshipDetail.properties).filter(k => ['eligible_nationalities', 'max_age'].includes(k)), Object.keys(swaggerSpec.schemas.ProfileUpdate.properties).slice(-2))"
+```
+
+Kỳ vọng: `[ 'eligible_nationalities', 'max_age' ] [ 'nationality', 'birth_year' ]` (schema nằm ở `schemas` gốc như các schema cũ, xem `docs/pendingWork.md`).
 
 - [ ] **Bước 3: `docs/api.md`**
 
@@ -1126,6 +1370,8 @@ Xét hồ sơ người đang đăng nhập với 5 điều kiện cứng của h
 - `status`: `pass` | `fail` | `unknown`. `overall`: `ineligible` nếu có `fail`; `unknown` nếu không có `fail` nhưng có `unknown`; còn lại `eligible`.
 - `need: null` = học bổng không ghi yêu cầu; `have: null` = hồ sơ chưa có giá trị.
 - Lỗi: 400 `VALIDATION_ERROR` (id không phải UUID), 401, 404 `SCHOLARSHIP_NOT_FOUND` (không có, đã tắt hoặc đã hết hạn).
+- Quốc tịch / tuổi tối đa của học bổng (`eligible_nationalities`, `max_age`) chỉ do admin nhập qua `POST` / `PATCH /api/admin/scholarships`; bộ kéo học bổng không điền, nên để trống là "Chưa rõ". `PUT /api/profile` nhận `nationality: null`, `birth_year: null` để xóa giá trị.
+- Thay đổi có chủ ý của phần này: C26–C28 trong `docs/intentionalChanges.md`.
 ````
 
 Trong bảng "Endpoint Status", thêm dòng sau `| GET | /api/scholarships/:id | …`:
@@ -1137,18 +1383,18 @@ Trong bảng "Endpoint Status", thêm dòng sau `| GET | /api/scholarships/:id |
 - [ ] **Bước 4: Commit**
 
 ```bash
-git add backend/src/docs/swagger/scholarships.paths.js docs/api.md
+git add backend/src/docs/swagger/scholarships.paths.js backend/src/docs/swagger/schemas.js docs/api.md
 git commit -m "docs: đặc tả GET /scholarships/:id/eligibility (swagger + api.md)"
 ```
 
 ---
 
-### Task 7: Test integration trên Supabase local
+### Task 9: Test integration trên Supabase local
 
 **Files:**
 - Create: `backend/tests/integration/eligibility.test.js`
 
-Test contract dùng model giả nên không bắt được tên cột sai; test này chạy model thật trên Supabase local (`docs/lab.md`). Thiếu biến môi trường thì `helpers/app.js` tự bỏ qua.
+Test contract dùng model giả nên không bắt được tên cột sai hay lỗi ghi mảng `TEXT[]`; test này chạy model thật trên Supabase local (`docs/lab.md`). Thiếu biến môi trường thì `helpers/app.js` tự bỏ qua.
 
 - [ ] **Bước 1: Viết test**
 
@@ -1159,7 +1405,15 @@ Test contract dùng model giả nên không bắt được tên cột sai; test 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { closeDb, createClient, createScholarship, registerUser, startServer, stopServer } from './helpers/app.js';
+import {
+  closeDb,
+  createClient,
+  createScholarship,
+  registerAdmin,
+  registerUser,
+  startServer,
+  stopServer,
+} from './helpers/app.js';
 
 let user;
 
@@ -1199,6 +1453,30 @@ describe('GET /api/scholarships/:id/eligibility', () => {
     assert.equal(res.json.data.overall, 'ineligible');
   });
 
+  it('admin nhập quốc tịch / tuổi tối đa qua API, xét điều kiện đọc lại được; người dùng xóa quốc tịch thì về Chưa rõ', async () => {
+    const admin = await registerAdmin('eligibilityAdmin');
+    const created = await admin.client.request('POST', '/api/admin/scholarships', {
+      body: {
+        title: `Điều kiện ${Date.now()}`, provider: 'X', country: 'Japan', degree: 'Master',
+        eligible_nationalities: ['vn', 'la'], max_age: 20,
+      },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+    assert.deepEqual(created.json.data.eligible_nationalities, ['VN', 'LA']);
+    await user.client.request('PUT', '/api/profile', { body: { nationality: 'VN', birth_year: 2000 } });
+
+    const url = `/api/scholarships/${created.json.data.id}/eligibility`;
+    const before = await user.client.request('GET', url);
+    const checkOf = (res, criterion) => res.json.data.checks.find(check => check.criterion === criterion);
+    assert.equal(checkOf(before, 'nationality').status, 'pass');
+    assert.equal(checkOf(before, 'maxAge').status, 'fail');
+
+    const cleared = await user.client.request('PUT', '/api/profile', { body: { nationality: null } });
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.json));
+    const after = await user.client.request('GET', url);
+    assert.deepEqual(checkOf(after, 'nationality'), { criterion: 'nationality', status: 'unknown', need: 'VN, LA', have: null });
+  });
+
   it('học bổng đã tắt thì 404 như trang chi tiết', async () => {
     const scholarship = await createScholarship({ is_active: false });
     const res = await user.client.request('GET', `/api/scholarships/${scholarship.id}/eligibility`);
@@ -1213,7 +1491,7 @@ describe('GET /api/scholarships/:id/eligibility', () => {
 cd backend && npm run test:integration 2>&1 | grep -E "^ℹ (tests|pass|fail)"
 ```
 
-Kỳ vọng: `fail 0`, có 3 test mới của `GET /api/scholarships/:id/eligibility`. Máy không có Docker / Supabase local thì job CI "Integration (Supabase local)" chạy thay; ghi vào mô tả PR là chưa chạy tại máy.
+Kỳ vọng: `fail 0`, có 4 test mới của `GET /api/scholarships/:id/eligibility` (gồm ca admin nhập quốc tịch / tuổi qua API thật và người dùng xóa quốc tịch). Chạy sau Task 6, 7. Máy không có Docker / Supabase local thì job CI "Integration (Supabase local)" chạy thay; ghi vào mô tả PR là chưa chạy tại máy.
 
 - [ ] **Bước 3: Commit**
 
@@ -1224,7 +1502,7 @@ git commit -m "test: xét điều kiện trên Supabase local (đúng cột, h�
 
 ---
 
-### Task 8: FE — hàm gọi API và đường dẫn đăng nhập dùng chung
+### Task 10: FE — hàm gọi API và đường dẫn đăng nhập dùng chung
 
 **Files:**
 - Modify: `frontend/src/services/scholarship.service.js`
@@ -1299,7 +1577,7 @@ git commit -m "feat: buildLoginPath dùng chung và hàm gọi API xét điều 
 
 ---
 
-### Task 9: FE — hằng số và helper của khối điều kiện
+### Task 11: FE — hằng số và helper của khối điều kiện
 
 **Files:**
 - Create: `frontend/src/pages/scholarshipDetail/constants/eligibility.js`
@@ -1481,7 +1759,7 @@ git commit -m "feat: nhãn và helper hiển thị kết quả xét điều ki�
 
 ---
 
-### Task 10: FE — hook, component, gắn vào trang chi tiết
+### Task 12: FE — hook, component, gắn vào trang chi tiết
 
 **Files:**
 - Create: `frontend/src/pages/scholarshipDetail/hooks/useEligibility.js`
@@ -1688,7 +1966,429 @@ git commit -m "feat: khối \"Bạn có đủ điều kiện?\" ở trang chi ti
 
 ---
 
-### Task 11: FE — dữ liệu demo (GitHub Pages)
+### Task 13: FE — form admin nhập quốc tịch được nhận và tuổi tối đa
+
+**Files:**
+- Modify: `frontend/src/pages/admin/scholarships/constants/emptyForm.js`, `constants/formOptions.js`, `constants/index.js`
+- Create: `frontend/src/pages/admin/scholarships/helpers/parseCountryCodes.js`, `parseCountryCodes.test.js`
+- Modify: `frontend/src/pages/admin/scholarships/helpers/toScholarshipForm.js` (+ test), `toScholarshipPayload.js` (+ test), `helpers/index.js`
+- Modify: `frontend/src/pages/admin/scholarships/components/scholarshipFormFields/index.jsx`
+
+Form sửa đã tải bản đầy đủ qua `useScholarshipDetail` (`GET /scholarships/:id`), nên hiện lại được giá trị cũ. Ô quốc tịch là ô chữ "VN, LA, KH" (mã ISO 2 chữ, `pattern` của trình duyệt chặn mã sai trước khi gửi); để trống = "Chưa rõ". Trạng thái tải / lỗi / thử lại của hộp thoại sửa có sẵn ở `editScholarshipModal`.
+
+- [ ] **Bước 1: Viết test**
+
+`frontend/src/pages/admin/scholarships/helpers/parseCountryCodes.test.js`:
+
+```js
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseCountryCodes } from './parseCountryCodes.js';
+
+describe('parseCountryCodes', () => {
+  it('tách theo dấu phẩy, bỏ khoảng trắng, đổi chữ hoa, bỏ trùng', () => {
+    assert.deepEqual(parseCountryCodes(' vn, la ,KH,VN'), ['VN', 'LA', 'KH']);
+  });
+
+  it('ô trống hoặc chỉ có dấu phẩy thì mảng rỗng', () => {
+    assert.deepEqual(parseCountryCodes(''), []);
+    assert.deepEqual(parseCountryCodes(' , '), []);
+    assert.deepEqual(parseCountryCodes(undefined), []);
+  });
+});
+```
+
+`frontend/src/pages/admin/scholarships/helpers/toScholarshipForm.test.js`: trong test `'thêm mới thì mọi ô trống'` đổi `assert.equal(Object.keys(form).length, 10);` thành:
+
+```js
+    assert.equal(Object.keys(form).length, 12);
+    assert.equal(form.eligible_nationalities, '');
+```
+
+và thêm test cuối `describe`:
+
+```js
+  it('sửa: danh sách quốc tịch thành chữ "VN, LA", tuổi tối đa giữ số; null thì ô trống', () => {
+    const filled = toScholarshipForm({ id: 1, eligible_nationalities: ['VN', 'LA'], max_age: 35 });
+    assert.equal(filled.eligible_nationalities, 'VN, LA');
+    assert.equal(filled.max_age, 35);
+    const empty = toScholarshipForm({ id: 1, eligible_nationalities: null, max_age: null });
+    assert.equal(empty.eligible_nationalities, '');
+    assert.equal(empty.max_age, '');
+  });
+```
+
+`frontend/src/pages/admin/scholarships/helpers/toScholarshipPayload.test.js`: thêm trước test `'sửa: xóa số tiền / hạn nộp gửi null…'`:
+
+```js
+  it('quốc tịch gửi mảng mã chữ hoa, tuổi tối đa gửi số; thêm mới bỏ ô trống', () => {
+    const payload = toScholarshipPayload({ title: 'A', eligible_nationalities: 'vn, la', max_age: '35' });
+    assert.deepEqual(payload, { title: 'A', eligible_nationalities: ['VN', 'LA'], max_age: 35 });
+    assert.deepEqual(toScholarshipPayload({ title: 'A', eligible_nationalities: '', max_age: '' }), { title: 'A' });
+  });
+
+  it('sửa: xóa quốc tịch gửi [] (server lưu NULL), xóa tuổi tối đa gửi null', () => {
+    const initial = { title: 'A', eligible_nationalities: 'VN', max_age: 35 };
+    const payload = toScholarshipPayload({ ...initial, eligible_nationalities: '', max_age: '' }, { id: 7, initial });
+    assert.deepEqual(payload, { id: 7, eligible_nationalities: [], max_age: null });
+  });
+```
+
+- [ ] **Bước 2: Chạy, kỳ vọng FAIL**
+
+Run: `cd frontend && npm test 2>&1 | grep -E "^ℹ (tests|fail)"`
+Kỳ vọng: hỏng ở `parseCountryCodes` (không tìm thấy module), `toScholarshipForm` (10 ≠ 12), `toScholarshipPayload` (gửi chuỗi `'vn, la'`, `'35'`).
+
+- [ ] **Bước 3: Hằng số**
+
+`constants/emptyForm.js`, thêm dòng cuối object:
+
+```js
+  eligible_nationalities: '', max_age: '',
+```
+
+`constants/formOptions.js`, thêm trước `export const DEGREE_OPTIONS`:
+
+```js
+// Yêu cầu xét điều kiện (admin.validation): tuổi tối đa 10–100; quốc tịch là mã ISO 2 chữ cách nhau dấu phẩy
+export const MAX_AGE_RANGE = { min: 10, max: 100 };
+export const NATIONALITY_INPUT_PATTERN = '\\s*[A-Za-z]{2}(\\s*,\\s*[A-Za-z]{2})*\\s*';
+```
+
+`constants/index.js`, đổi dòng `formOptions` thành:
+
+```js
+export { COVERAGE_OPTIONS, DEGREE_OPTIONS, MAX_AGE_RANGE, MAX_LONG_TEXT, NATIONALITY_INPUT_PATTERN } from './formOptions';
+```
+
+- [ ] **Bước 4: Helper**
+
+`helpers/parseCountryCodes.js`:
+
+```js
+// "vn, la ,KH" → ['VN', 'LA', 'KH'], bỏ trùng; ô trống → [] (server lưu NULL = chưa rõ quốc tịch)
+export function parseCountryCodes(text) {
+  const parts = String(text ?? '').split(',');
+  const codes = parts.map((part) => part.trim().toUpperCase()).filter(Boolean);
+  return [...new Set(codes)];
+}
+```
+
+`helpers/index.js`, thêm `export { parseCountryCodes } from './parseCountryCodes';`.
+
+`helpers/toScholarshipForm.js`, thêm sau dòng `requirements: …`:
+
+```js
+    // Cột mảng mã quốc gia → ô chữ "VN, LA"; null (chưa rõ) → ô trống
+    eligible_nationalities: (scholarship.eligible_nationalities ?? []).join(', '),
+    max_age: scholarship.max_age ?? '',
+```
+
+`helpers/toScholarshipPayload.js` (cả file sau khi sửa):
+
+```js
+import { parseCountryCodes } from './parseCountryCodes';
+
+// Bắt buộc ở server: để trống thì không gửi thay vì ghi chuỗi rỗng
+const REQUIRED_FIELDS = ['title', 'provider', 'country', 'degree'];
+// Cột số / ngày: xóa giá trị phải gửi null
+const NULLABLE_FIELDS = ['amount', 'deadline', 'max_age'];
+const NUMBER_FIELDS = ['amount', 'max_age'];
+
+function toApiValue(key, value) {
+  // Ô trống gửi [] để server lưu NULL (chưa rõ quốc tịch)
+  if (key === 'eligible_nationalities') return parseCountryCodes(value);
+  if (value === '') return NULLABLE_FIELDS.includes(key) ? null : '';
+  return NUMBER_FIELDS.includes(key) ? Number(value) : value;
+}
+
+function isSent(key, value, initial) {
+  if (!initial) return value !== '';
+  if (value === '' && REQUIRED_FIELDS.includes(key)) return false;
+  return String(value) !== String(initial[key] ?? '');
+}
+
+// Thêm mới gửi mọi ô đã điền. Sửa chỉ gửi trường đã đổi: trường admin không đụng tới giữ nguyên trong DB
+export function toScholarshipPayload(form, { id, initial } = {}) {
+  const changed = Object.entries(form).filter(([key, value]) => isSent(key, value, initial));
+  const payload = Object.fromEntries(changed.map(([key, value]) => [key, toApiValue(key, value)]));
+  return id ? { id, ...payload } : payload;
+}
+```
+
+- [ ] **Bước 5: Ô nhập**
+
+`components/scholarshipFormFields/index.jsx`: đổi dòng import constants thành
+
+```jsx
+import { DEGREE_OPTIONS, MAX_AGE_RANGE, MAX_LONG_TEXT, NATIONALITY_INPUT_PATTERN } from '~/pages/admin/scholarships/constants';
+```
+
+và thêm trước `<FormField label="Mô tả" className={WIDE}>`:
+
+```jsx
+      {/* Bộ kéo học bổng không điền hai ô này: để trống thì trang chi tiết hiện "Chưa rõ" */}
+      <FormField label="Quốc tịch được nhận">
+        <input
+          {...bind('eligible_nationalities')}
+          pattern={NATIONALITY_INPUT_PATTERN}
+          title="Mã quốc gia 2 chữ, cách nhau dấu phẩy, ví dụ VN, LA"
+          className="input"
+          placeholder="VN, LA, KH (trống = chưa rõ)"
+        />
+      </FormField>
+      <FormField label="Tuổi tối đa">
+        <input
+          type="number"
+          min={MAX_AGE_RANGE.min}
+          max={MAX_AGE_RANGE.max}
+          step="1"
+          {...bind('max_age')}
+          className="input"
+          placeholder="35 (trống = chưa rõ)"
+        />
+      </FormField>
+```
+
+- [ ] **Bước 6: Chạy lại, kỳ vọng PASS**
+
+Run: `cd frontend && npm test 2>&1 | grep -E "^ℹ (tests|fail)" && npx eslint src/pages/admin/scholarships`
+Kỳ vọng: `tests 149`, `fail 0`; eslint không lỗi.
+
+- [ ] **Bước 7: Commit**
+
+```bash
+git add frontend/src/pages/admin/scholarships/constants/emptyForm.js frontend/src/pages/admin/scholarships/constants/formOptions.js frontend/src/pages/admin/scholarships/constants/index.js frontend/src/pages/admin/scholarships/helpers/parseCountryCodes.js frontend/src/pages/admin/scholarships/helpers/parseCountryCodes.test.js frontend/src/pages/admin/scholarships/helpers/toScholarshipForm.js frontend/src/pages/admin/scholarships/helpers/toScholarshipForm.test.js frontend/src/pages/admin/scholarships/helpers/toScholarshipPayload.js frontend/src/pages/admin/scholarships/helpers/toScholarshipPayload.test.js frontend/src/pages/admin/scholarships/helpers/index.js frontend/src/pages/admin/scholarships/components/scholarshipFormFields/index.jsx
+git commit -m "feat: form admin nhập quốc tịch được nhận và tuổi tối đa"
+```
+
+---
+
+### Task 14: FE — ô quốc tịch và năm sinh trong hồ sơ
+
+**Files:**
+- Create: `frontend/src/pages/profile/constants/nationalityOptions.js`, `constants/eligibilityFields.js`
+- Modify: `frontend/src/pages/profile/constants/futureSignalFields.js`, `constants/index.js`
+- Create: `frontend/src/pages/profile/helpers/validateBirthYear.js`, `toProfilePayload.js` (+ test mỗi file)
+- Modify: `frontend/src/pages/profile/helpers/index.js`
+- Modify: `frontend/src/pages/profile/components/profileForm/index.jsx`
+
+Hiện tại "Quốc tịch", "Năm sinh" chỉ là ô **khóa** "Sắp ra mắt" (`FUTURE_SIGNAL_FIELDS`), người dùng không nhập được, nên tiêu chí quốc tịch / tuổi luôn "Chưa rõ" từ phía hồ sơ. Task này biến chúng thành ô thật, dùng lại vòng render sẵn có của `profileForm` (select / input number).
+
+**Độ hoàn thiện hồ sơ:** không đổi. FE `calculateCompletionScore` chỉ đếm `PROFILE_SIGNAL_FIELDS` (7 trường + tài liệu), BE `RECOMMEND_CORE_PROFILE_FIELDS` / `SUPPORTING` không có hai trường này. Hai ô mới nằm ở danh sách riêng `ELIGIBILITY_FIELDS` nên % giữ nguyên (đã xem bản demo: vẫn 63% với `DEMO_PROFILE`). Trạng thái tải / lỗi / có dữ liệu của trang hồ sơ có sẵn (`profileSkeleton`, trang `dashboard`); lỗi nhập hiện dưới ô như GPA.
+
+- [ ] **Bước 1: Viết test**
+
+`frontend/src/pages/profile/helpers/validateBirthYear.test.js`:
+
+```js
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateBirthYear } from './validateBirthYear.js';
+
+describe('validateBirthYear', () => {
+  it('bỏ trống là hợp lệ', () => {
+    assert.equal(validateBirthYear('', 2026), '');
+    assert.equal(validateBirthYear(null, 2026), '');
+    assert.equal(validateBirthYear(undefined, 2026), '');
+  });
+
+  it('năm nguyên từ 1940 tới năm nay là hợp lệ, kể cả chuỗi số và hai đầu mút', () => {
+    assert.equal(validateBirthYear('2002', 2026), '');
+    assert.equal(validateBirthYear(1940, 2026), '');
+    assert.equal(validateBirthYear(2026, 2026), '');
+  });
+
+  it('ngoài khoảng, số lẻ hoặc không phải số thì báo lỗi kèm khoảng hợp lệ', () => {
+    for (const bad of [1939, 2027, '2002.5', 'abc']) {
+      assert.equal(validateBirthYear(bad, 2026), 'Năm sinh từ 1940 đến 2026', String(bad));
+    }
+  });
+});
+```
+
+`frontend/src/pages/profile/helpers/toProfilePayload.test.js`:
+
+```js
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { toProfilePayload } from './toProfilePayload.js';
+
+describe('toProfilePayload', () => {
+  it('xóa quốc tịch / năm sinh thì gửi null', () => {
+    assert.deepEqual(toProfilePayload({ nationality: '', birth_year: '' }), { nationality: null, birth_year: null });
+  });
+
+  it('giá trị đã chọn và trường khác giữ nguyên', () => {
+    const form = { nationality: 'VN', birth_year: '2002', bio: '' };
+    assert.deepEqual(toProfilePayload(form), form);
+  });
+});
+```
+
+- [ ] **Bước 2: Chạy, kỳ vọng FAIL**
+
+Run: `cd frontend && npm test 2>&1 | grep -E "^ℹ (tests|fail)"`
+Kỳ vọng: 2 file test hỏng vì không tìm thấy `./validateBirthYear.js`, `./toProfilePayload.js`.
+
+- [ ] **Bước 3: Hằng số**
+
+`frontend/src/pages/profile/constants/nationalityOptions.js`:
+
+```js
+// Quốc tịch chọn được trong hồ sơ: value là mã ISO 2 chữ (cột profiles.nationality, so với eligible_nationalities của học bổng).
+// Thiếu nước nào thì thêm dòng { value: mã ISO, label }
+export const NATIONALITY_OPTIONS = [
+  { value: 'VN', label: 'Việt Nam' },
+  { value: 'LA', label: 'Lào' },
+  { value: 'KH', label: 'Campuchia' },
+  { value: 'TH', label: 'Thái Lan' },
+  { value: 'MM', label: 'Myanmar' },
+  { value: 'MY', label: 'Malaysia' },
+  { value: 'SG', label: 'Singapore' },
+  { value: 'ID', label: 'Indonesia' },
+  { value: 'PH', label: 'Philippines' },
+  { value: 'BN', label: 'Brunei' },
+  { value: 'TL', label: 'Đông Timor' },
+  { value: 'CN', label: 'Trung Quốc' },
+  { value: 'TW', label: 'Đài Loan' },
+  { value: 'JP', label: 'Nhật Bản' },
+  { value: 'KR', label: 'Hàn Quốc' },
+  { value: 'MN', label: 'Mông Cổ' },
+  { value: 'IN', label: 'Ấn Độ' },
+  { value: 'BD', label: 'Bangladesh' },
+  { value: 'NP', label: 'Nepal' },
+  { value: 'LK', label: 'Sri Lanka' },
+  { value: 'PK', label: 'Pakistan' },
+  { value: 'US', label: 'Hoa Kỳ' },
+  { value: 'GB', label: 'Vương quốc Anh' },
+  { value: 'AU', label: 'Úc' },
+  { value: 'CA', label: 'Canada' },
+  { value: 'FR', label: 'Pháp' },
+  { value: 'DE', label: 'Đức' },
+];
+```
+
+`frontend/src/pages/profile/constants/eligibilityFields.js`:
+
+```js
+import { NATIONALITY_OPTIONS } from './nationalityOptions';
+
+// Năm sinh nhỏ nhất server nhận (PROFILE_BIRTH_YEAR_MIN ở backend/src/constants/profile.js)
+export const BIRTH_YEAR_MIN = 1940;
+
+// Hai trường dùng để xét điều kiện học bổng (quốc tịch, tuổi tối đa). Không tính vào % hoàn thiện:
+// calculateCompletionScore chỉ đếm PROFILE_SIGNAL_FIELDS, giữ đúng thang điểm hiện có
+export const ELIGIBILITY_FIELDS = [
+  { key: 'nationality', label: 'Quốc tịch', type: 'select', placeholder: 'Chọn quốc tịch', options: NATIONALITY_OPTIONS, colSpan: 1 },
+  { key: 'birth_year', label: 'Năm sinh', type: 'number', placeholder: '2002', step: '1', min: String(BIRTH_YEAR_MIN), colSpan: 1 },
+];
+
+// Xóa ô thì gửi null (server ghi NULL = "Chưa rõ"); gửi chuỗi rỗng thì server trả 400
+export const CLEARABLE_FIELDS = ['nationality', 'birth_year'];
+```
+
+`frontend/src/pages/profile/constants/futureSignalFields.js` (cả file, bỏ 2 ô đã thành thật):
+
+```js
+// Slot cấu hình trường tương lai (OCP Extension Slots). Quốc tịch, năm sinh đã thành ô nhập thật (eligibilityFields.js)
+export const FUTURE_SIGNAL_FIELDS = [
+  { key: 'experience', label: 'Kinh nghiệm làm việc', type: 'text', placeholder: 'VD: 2 năm làm việc...', isFuture: true, colSpan: 1 },
+  { key: 'certifications', label: 'Chứng chỉ khác', type: 'text', placeholder: 'VD: SAT 1450, GRE...', isFuture: true, colSpan: 1 },
+];
+```
+
+Thêm vào cuối `frontend/src/pages/profile/constants/index.js`:
+
+```js
+export { BIRTH_YEAR_MIN, CLEARABLE_FIELDS, ELIGIBILITY_FIELDS } from './eligibilityFields';
+export { NATIONALITY_OPTIONS } from './nationalityOptions';
+```
+
+- [ ] **Bước 4: Helper**
+
+`frontend/src/pages/profile/helpers/validateBirthYear.js`:
+
+```js
+import { BIRTH_YEAR_MIN } from '../constants';
+
+// Năm sinh: bỏ trống hợp lệ (không bắt buộc); có thì là số nguyên từ BIRTH_YEAR_MIN tới năm nay
+export function validateBirthYear(value, currentYear) {
+  if (value === undefined || value === null || value === '') return '';
+  const year = Number(value);
+  const inRange = Number.isInteger(year) && year >= BIRTH_YEAR_MIN && year <= currentYear;
+  return inRange ? '' : `Năm sinh từ ${BIRTH_YEAR_MIN} đến ${currentYear}`;
+}
+```
+
+`frontend/src/pages/profile/helpers/toProfilePayload.js`:
+
+```js
+import { CLEARABLE_FIELDS } from '../constants';
+
+// Dữ liệu gửi PUT /profile: ô quốc tịch / năm sinh bị xóa gửi null thay vì chuỗi rỗng
+export function toProfilePayload(form) {
+  const entries = Object.entries(form).map(([key, value]) => {
+    const cleared = value === '' && CLEARABLE_FIELDS.includes(key);
+    return [key, cleared ? null : value];
+  });
+  return Object.fromEntries(entries);
+}
+```
+
+Thêm vào cuối `frontend/src/pages/profile/helpers/index.js`:
+
+```js
+export { validateBirthYear } from './validateBirthYear';
+export { toProfilePayload } from './toProfilePayload';
+```
+
+- [ ] **Bước 5: Form hồ sơ** — `frontend/src/pages/profile/components/profileForm/index.jsx`:
+
+1. Đổi 2 dòng import:
+
+```jsx
+import { PROFILE_SIGNAL_FIELDS, ELIGIBILITY_FIELDS, FUTURE_SIGNAL_FIELDS, FAST_FILL_SLOT } from '~/pages/profile/constants';
+import { validateGPA, validateBirthYear, calculateCompletionScore, toProfilePayload } from '~/pages/profile/helpers';
+```
+
+2. Thêm sau hằng `controlClass`:
+
+```jsx
+// Ô nhập thật: 7 trường tín hiệu (tính % hoàn thiện) + quốc tịch, năm sinh (xét điều kiện học bổng)
+const FORM_FIELDS = [...PROFILE_SIGNAL_FIELDS, ...ELIGIBILITY_FIELDS];
+```
+
+3. Trong `handleSubmit`, thêm sau khối kiểm GPA (sau dấu `}` đóng `if (gpaVal …)`):
+
+```jsx
+    const birthYearErr = validateBirthYear(form.birth_year, new Date().getFullYear());
+    if (birthYearErr) newErrors.birth_year = birthYearErr;
+```
+
+4. Đổi `updateProfile.mutate(form);` thành `updateProfile.mutate(toProfilePayload(form));`.
+
+5. Đổi `{PROFILE_SIGNAL_FIELDS.map((field) => {` thành `{FORM_FIELDS.map((field) => {`.
+
+Sau khi sửa file còn 180 / 200 dòng. Chọn "Chọn quốc tịch" (giá trị rỗng) hoặc xóa năm sinh thì gửi `null` (Task 7 cho phép), tiêu chí về "Chưa rõ". `useUpdateProfile` đã làm mới `['eligibility']` (Task 12).
+
+- [ ] **Bước 6: Chạy lại, kỳ vọng PASS**
+
+Run: `cd frontend && npm test 2>&1 | grep -E "^ℹ (tests|fail)" && npm run lint && npm run build 2>&1 | tail -1`
+Kỳ vọng: `tests 154`, `fail 0`; lint không lỗi; `✓ built`.
+
+Xem bằng mắt (bản demo, Task 15 Bước 3): tab "Hồ sơ" ở `/dashboard` có ô "Quốc tịch" (select 27 nước + dòng trống) và "Năm sinh" mở được, không còn nhãn "Sắp ra mắt" ở hai ô này; 360px không cuộn ngang.
+
+- [ ] **Bước 7: Commit**
+
+```bash
+git add frontend/src/pages/profile/constants/nationalityOptions.js frontend/src/pages/profile/constants/eligibilityFields.js frontend/src/pages/profile/constants/futureSignalFields.js frontend/src/pages/profile/constants/index.js frontend/src/pages/profile/helpers/validateBirthYear.js frontend/src/pages/profile/helpers/validateBirthYear.test.js frontend/src/pages/profile/helpers/toProfilePayload.js frontend/src/pages/profile/helpers/toProfilePayload.test.js frontend/src/pages/profile/helpers/index.js frontend/src/pages/profile/components/profileForm/index.jsx
+git commit -m "feat: hồ sơ nhập quốc tịch và năm sinh để xét điều kiện học bổng"
+```
+
+---
+
+### Task 15: FE — dữ liệu demo (GitHub Pages)
 
 **Files:**
 - Modify: `frontend/src/utils/demo/demoData.js` (thêm trước khối "Đơn ứng tuyển minh họa")
@@ -1780,6 +2480,7 @@ Mở và kiểm bằng mắt (tắt server bằng Ctrl+C sau khi xem):
 - `http://localhost:4179/SchoolarsGo/scholarships/chevening-scholarship`: góc phải có tài khoản "Hoàng Anh" (không còn nút "Đăng nhập"); khối ghi "đạt các điều kiện cơ bản", 5 dòng "Đạt" màu xanh.
 - `…/scholarships/eiffel-excellence`: "Thiếu" (đỏ) ở Bậc học, 4 dòng "Chưa rõ" (xám), có link "Bổ sung hồ sơ để xét đủ".
 - `…/scholarships/hoc-bong-vallet`: bản mặc định "Chưa rõ" + link bổ sung hồ sơ.
+- `…/dashboard`, tab "Hồ sơ": ô "Quốc tịch" (select) và "Năm sinh" mở được, hai ô này không còn nhãn "Sắp ra mắt", "Độ hoàn thiện cho AI Recommend" vẫn 63%.
 - Thu cửa sổ về 360 / 768 / 1024 / 1280px: không cuộn ngang (`document.documentElement.scrollWidth === clientWidth`), nhãn trạng thái cỡ chữ 12px (không phình to).
 
 - [ ] **Bước 4: Commit**
@@ -1791,7 +2492,111 @@ git commit -m "feat: dữ liệu demo xét điều kiện, sửa bản demo tự
 
 ---
 
-### Task 12: Tài liệu: Nhật ký quy tắc, CHANGELOG, việc tồn đọng, thay đổi có chủ ý
+### Task 16: `docs/intentionalChanges.md` (đưa danh sách thay đổi có chủ ý vào `dev`) và `docs/database.md`
+
+**Files:**
+- Create: `docs/intentionalChanges.md`
+- Modify: `docs/database.md` (bảng `profiles`, `scholarships`)
+
+**Nguồn và giới hạn khi chép:** chỉ chép **một** file `/Users/hosynguyen/sgVerify/head/docs/verify/evidence/intentionalChanges.md` (nhánh `verify/post-refactor`, chưa push). Repo công khai và nhánh đó còn chi tiết lỗ hổng chưa vá, nên **không** đưa file nào khác từ `docs/verify/`; trong file mới bỏ mọi tham chiếu tới báo cáo kiểm định (`07-viec-con-lai.md`, `evidence/`, mã phát hiện `R##`, `G#`, "Task 4", `BASE`, "Đợt 2", "K3"), không chép giá trị bí mật (file gốc không có). Các dòng đã đổi so với bản gốc:
+
+| Dòng gốc | Đổi thành | Lý do |
+|---|---|---|
+| Tiêu đề "Thay đổi hành vi có chủ ý (mọi khác biệt ngoài bảng này là hồi quy cho tới khi chứng minh ngược lại)" | Tiêu đề ngắn + đoạn mở đầu nói cách dùng và cách thêm mã | Bỏ ngữ cảnh đợt kiểm định |
+| C15 "… (ghi chú Đợt 2 — kiểm xem có chấp nhận được không)" | "id sai dạng UUID ở đường dẫn trả 400 thay vì 404" | Bỏ ghi chú nội bộ của đợt kiểm định |
+| C17 "R14 giữ nguyên: access token còn tới 15 phút (không đổi so với BASE)" | "Thời hạn access token giữ 15 phút (không đổi)" | Mã R14 trỏ tới một điểm yếu đã chấp nhận, chưa vá: không nêu |
+| Tiêu đề mục "Có chủ ý từ #73, fix/preProd và sau kiểm định — NHÓM ĐÃ XÁC NHẬN 2026-11-30 (K3)" + câu về "các ca Task 4" | Gộp C01–C25 vào một bảng, cột "Commit" để trống cho C01–C17; câu cuối "C18–C25 xác nhận ngày 2026-11-30" | Bỏ tham chiếu báo cáo kiểm định |
+| C21 "… `type` không có trong bảng loại (kể cả `constructor`, `__proto__`, `toString`) bị 400 thay vì có thể làm sập tiến trình …" | "… `type` không có trong bảng loại bị 400 …" | Không mô tả cách khai thác (bản production có thể chưa triển khai bản vá) |
+| C23 "… Riêng thông điệp sai của `isFeatured` / `isActive` khi gửi sai kiểu KHÔNG nằm trong C23: vẫn là lỗi P3, sửa sau (`07-viec-con-lai.md` dòng C10)" | Bỏ câu này | Lỗi còn mở + trỏ tới báo cáo chưa push |
+| C24 "G1: gợi ý đọc `summary` …" | Bỏ tiền tố "G1:" | Mã nội bộ của đợt kiểm định |
+
+Các dòng còn lại giữ nguyên ý (chỉ thêm dấu cách quanh `/`, `≤`). Hash commit C18–C25 (`5ec639e`, `341f6ae`, `e296c97`, `91fefb1`, `8f63b6d`) đều đã có trên `upstream/dev`.
+
+- [ ] **Bước 1: Tạo `docs/intentionalChanges.md`** với nội dung:
+
+```markdown
+# Thay đổi hành vi có chủ ý
+
+Danh sách thay đổi hành vi (API, dữ liệu, giao diện) mà nhóm đã xác nhận là cố ý. Khi so hành vi trước và sau một đợt refactor hay một tính năng, khác biệt nằm trong bảng này không tính là hồi quy; khác biệt ngoài bảng thì coi là hồi quy cho tới khi chứng minh ngược lại.
+
+**Cách thêm:** mỗi PR đổi hành vi thêm một dòng ở cuối bảng, mã đánh số tiếp (không dùng lại mã cũ), cột "Commit" ghi hash commit gây ra thay đổi. Mô tả API chi tiết vẫn nằm ở `docs/api.md`.
+
+| Mã | Thay đổi | Commit |
+|---|---|---|
+| C01 | Chat và gợi ý không gọi LLM; gợi ý không còn trường `ai_reason` do LLM viết | |
+| C02 | Chat giới hạn số và độ dài tin nhắn | |
+| C03 | Tìm kiếm có dấu phẩy / ngoặc không còn 500 | |
+| C04 | Lọc `min_gpa` / `min_ielts` giữ học bổng không yêu cầu | |
+| C05 | Upload kiểm byte đầu, lưu MIME theo nội dung; bucket private, `file_url` là link ký; xóa tài liệu xóa file | |
+| C06 | Học bổng admin sửa / ẩn không bị bộ kéo ghi đè; khóa chống trùng mới | |
+| C07 | Email chữ thường; rate limit tách theo route, đăng nhập theo IP + email | |
+| C08 | checklist ≤ 50 mục / ≤ 300 ký tự, `documents_used` ≤ 20 và của chính mình, note ≤ 2000, JSON ≤ 1 MB (413), không tạo đơn cho học bổng tắt | |
+| C09 | `/api/health` ping DB (503 khi mất DB), body bọc theo `res.success` | |
+| C10 | Hồ sơ nhận GPA thang 4 / 5 / 10, lưu quy về 4 | |
+| C11 | Admin: `?status` có tác dụng, thống kê 7 trạng thái, thiếu country / degree → 400, PATCH rỗng → 400 | |
+| C12 | Admin học bổng nhận amount số, deadline YYYY-MM-DD, language, coverage, summary, requirements | |
+| C13 | Gợi ý chặn theo bậc học (chỉ khi nguồn tin cậy), quốc tịch, tuổi | |
+| C14 | Hạn nộp ISO có múi giờ tính theo ngày Asia/Ho_Chi_Minh | |
+| C15 | id sai dạng UUID ở đường dẫn trả 400 thay vì 404 | |
+| C16 | FE: xóa cache khi đổi người dùng; chặn open redirect; ErrorBoundary tự hết lỗi khi đổi trang | |
+| C17 | Thời hạn access token giữ 15 phút (không đổi) | |
+| C18 | Gợi ý đọc `min_gpa` / `min_ielts` qua `::float8` (số thật thay vì chuỗi `"0.00"`): giá trị 0 không còn tính là yêu cầu, lý do hiện "3" thay vì "3.00" | 5ec639e |
+| C19 | Gemini bị hủy do quá giờ đặt tên `AiTimeoutError`; `resolveError` trả 504 `AI_TIMEOUT` thay vì 500 | 5ec639e |
+| C20 | `POST /auth/forgotPassword` thêm `forgotPasswordIpLimiter`: 20 lần / giờ / IP ở production (dev 1000 / phút), đứng trước limiter theo email | 341f6ae |
+| C21 | Upload tài liệu: `type` không có trong bảng loại bị 400; multipart (tài liệu và CV) tối đa 5 field, 1024 byte mỗi field, tên field 100, 6 phần; vượt thì 400 `UPLOAD_LIMIT_EXCEEDED` | 341f6ae |
+| C22 | Migration 015 chỉ đổi chữ thường email không trùng (không kể hoa / thường) với tài khoản khác, nhóm trùng giữ nguyên; `migrate.js` giữ khóa advisory theo transaction (chờ tối đa 5 phút) và in `RAISE WARNING` | 341f6ae |
+| C23 | Nâng zod 3 → 4: văn bản mặc định trong `errors[].message` đổi (vd. "Required" → "Invalid input: expected string, received undefined"); status, `error`, `field` giữ nguyên; FE không đọc trường này | e296c97 |
+| C24 | Gợi ý đọc `summary` thay `description` khi chấm semantic (điểm mẫu 0.4167 → 0.7997); làm mốc so sánh cho AI gợi ý (`docs/plans/aiRecommend.md` mục 1) | 91fefb1 |
+| C25 | Route mới `GET /api/notifications/channel` (realtime): cần đăng nhập, trả `{ topic }`; không đăng nhập 401 | 8f63b6d |
+
+C01–C17 được nhóm xác nhận trong đợt kiểm định sau refactor; C18–C25 xác nhận ngày 2026-11-30.
+```
+
+- [ ] **Bước 2: Thêm C26–C28 của Phần 2** — lấy hash: `git log --oneline upstream/dev..HEAD` (commit Task 2 "refactor: một nơi quy đổi điểm…", Task 5 "feat: GET /scholarships/:id/eligibility…", Task 6 "feat: admin nhập quốc tịch…", Task 7 "feat: PUT /profile nhận null…"), rồi chèn 3 dòng sau vào cuối bảng (trước câu "C01–C17 được nhóm xác nhận…"), thay `<hash Task N>` bằng hash thật:
+
+```markdown
+| C26 | TOEFL iBT → IELTS theo bảng ETS (94–101 → 7.0, 79–93 → 6.5, 46–59 → 5.5…) thay bảng cũ trong `extractIeltsScore` (94 → 7.5, 79 → 7…): điểm gợi ý theo luật của người khai "TOEFL iBT …" ở `english_level` đổi theo. Thêm bảng TOEIC → IELTS (cận dưới). Một nơi quy đổi: `constants/eligibility.js`. Nhóm duyệt 2026-12-01 | <hash Task 2> |
+| C27 | Route mới `GET /api/scholarships/:id/eligibility`: cần đăng nhập; 400 khi id không phải UUID; 404 khi học bổng không có / đã tắt / hết hạn | <hash Task 5> |
+| C28 | Admin tạo / sửa học bổng nhận `eligible_nationalities` (mã ISO 2 chữ, chữ hoa, bỏ trùng; mảng rỗng lưu NULL = chưa rõ) và `max_age` (10–100, `null` để xóa); `PUT /api/profile` nhận `nationality: null`, `birth_year: null` để xóa giá trị | <hash Task 6>, <hash Task 7> |
+```
+
+Phần 3 thêm dòng của mình từ **C29** trở đi.
+
+- [ ] **Bước 3: `docs/database.md`** — bảng `### 2. profiles`, thêm trước dòng `| created_at | …`:
+
+```markdown
+| current_degree | varchar(20) | NULLABLE | Bậc đang học (Bachelor, Master, PhD), migration 008 |
+| major | varchar(100) | NULLABLE | Ngành đang học, migration 008 |
+| nationality | char(2) | NULLABLE | Mã ISO quốc tịch (VN…), migration 008. NULL = chưa khai → xét điều kiện "Chưa rõ" |
+| birth_year | smallint | NULLABLE, CHECK 1940–2100 | Năm sinh, migration 008. NULL = chưa khai |
+| experience | text | NULLABLE | Kinh nghiệm, migration 008 |
+| certificates | jsonb | NOT NULL, DEFAULT '[]', CHECK là mảng | `[{ "type": "ielts", "score": 7.0 }]`, migration 008 |
+```
+
+Bảng `### 4. scholarships`, thêm sau dòng `| min_ielts | …`:
+
+```markdown
+| degree_source | varchar(10) | NULLABLE | Nguồn của bậc học: `category`, `title`, `admin` (tin cậy), `body`, `ai`; migration 016 |
+| eligible_nationalities | text[] | NULLABLE | Mã ISO quốc tịch được nhận, migration 008. **NULL = học bổng không ghi → "Chưa rõ"**, không phải "nhận mọi quốc tịch". Chỉ admin nhập; bộ kéo học bổng không điền |
+| max_age | smallint | NULLABLE, CHECK 10–100 | Tuổi tối đa, migration 008. NULL = không ghi → "Chưa rõ". Chỉ admin nhập |
+```
+
+Và thêm ngay dưới bảng `scholarships` (trước `**Indexes:**`):
+
+```markdown
+> Ghi chú trong `backend/scripts/migrations/008_profileEligibility.sql` ("NULL = nhận mọi quốc tịch") đã cũ: từ AI gợi ý Phần 2, NULL nghĩa là chưa rõ (`eligibility.service`). Không sửa migration đã chạy; mô tả đúng là bảng trên.
+```
+
+- [ ] **Bước 4: Commit**
+
+```bash
+git add docs/intentionalChanges.md docs/database.md
+git commit -m "docs: danh sách thay đổi có chủ ý trên dev (C01–C28) và cột xét điều kiện trong database.md"
+```
+
+---
+
+### Task 17: Tài liệu: Nhật ký quy tắc, CHANGELOG, việc tồn đọng
 
 **Files:**
 - Modify: `docs/frontendRules/frontendRules.md` (đầu bảng "Nhật ký quy tắc")
@@ -1801,8 +2606,8 @@ git commit -m "feat: dữ liệu demo xét điều kiện, sửa bản demo tự
 - [ ] **Bước 1: Nhật ký quy tắc** — thêm 2 dòng lên **đầu** bảng (ngày đổi thành ngày làm thật nếu khác):
 
 ```markdown
-| 2026-12-01 | Nhãn trạng thái ghép `cn('… text-label …', 'bg-open-bg text-open-fg')` mất cỡ chữ: tailwind-merge coi `text-label` (cỡ chữ tự đặt trong `tailwind.config.js`) và `text-open-fg` (màu) là cùng nhóm `text-*` nên giữ class sau | Không gộp bằng `cn()` một class cỡ chữ tự đặt (`text-label`, `text-ui`, `text-stat`…) với class màu `text-*` của token; ghép bằng template string hoặc đặt cỡ chữ ở thẻ cha. Kiểm bằng `twMerge(...)` khi nghi ngờ | `pages/scholarshipDetail/components/eligibilityList` |
-| 2026-12-01 | Bản demo GitHub Pages tự đăng xuất ngay sau khi tải (`useSessionBootstrap` gọi `/auth/me`, `demoAdapter` không có route này); link đăng nhập kèm `?redirect=` ghép tay ở `ProtectedRoute` | Route nào hook chạy lúc khởi động gọi thì `demoAdapter` phải có; đường dẫn đăng nhập quay lại trang hiện tại dựng bằng `buildLoginPath()` (`utils/session.js`), không ghép tay | `utils/demo/demoAdapter.js`, `utils/session.js`, `components/common/ProtectedRoute.jsx` |
+| 2026-12-02 | Nhãn trạng thái ghép `cn('… text-label …', 'bg-open-bg text-open-fg')` mất cỡ chữ: tailwind-merge coi `text-label` (cỡ chữ tự đặt trong `tailwind.config.js`) và `text-open-fg` (màu) là cùng nhóm `text-*` nên giữ class sau | Không gộp bằng `cn()` một class cỡ chữ tự đặt (`text-label`, `text-ui`, `text-stat`…) với class màu `text-*` của token; ghép bằng template string hoặc đặt cỡ chữ ở thẻ cha. Kiểm bằng `twMerge(...)` khi nghi ngờ | `pages/scholarshipDetail/components/eligibilityList` |
+| 2026-12-02 | Bản demo GitHub Pages tự đăng xuất ngay sau khi tải (`useSessionBootstrap` gọi `/auth/me`, `demoAdapter` không có route này); link đăng nhập kèm `?redirect=` ghép tay ở `ProtectedRoute`; ô hồ sơ xóa giá trị gửi chuỗi rỗng nên server trả 400 | Route nào hook chạy lúc khởi động gọi thì `demoAdapter` phải có; đường dẫn đăng nhập quay lại trang hiện tại dựng bằng `buildLoginPath()` (`utils/session.js`); ô có thể xóa của form gửi `null` (không gửi `''`) qua hàm dựng payload ở `helpers/` của trang | `utils/demo/demoAdapter.js`, `utils/session.js`, `components/common/ProtectedRoute.jsx`, `pages/profile/helpers/toProfilePayload.js`, `pages/admin/scholarships/helpers/toScholarshipPayload.js` |
 ```
 
 - [ ] **Bước 2: CHANGELOG** — thêm ngay dưới đoạn mở đầu (trên mục `## 11/2026 — Lịch deadline mới…`):
@@ -1812,25 +2617,22 @@ git commit -m "feat: dữ liệu demo xét điều kiện, sửa bản demo tự
 
 - API mới `GET /api/scholarships/:id/eligibility` (cần đăng nhập): xét bậc học, GPA, IELTS, quốc tịch, tuổi tối đa; mỗi tiêu chí `pass` / `fail` / `unknown`, kèm `overall`.
 - Trang chi tiết học bổng có khối "Bạn có đủ điều kiện?" (Đạt / Thiếu / Chưa rõ); khách thấy nút "Đăng nhập để kiểm tra". Bản demo có dữ liệu minh họa.
+- Admin nhập "Quốc tịch được nhận" và "Tuổi tối đa" của học bổng (bộ kéo học bổng không điền, để trống = chưa rõ). Hồ sơ có ô "Quốc tịch", "Năm sinh" thật (trước là "Sắp ra mắt"), xóa được giá trị.
 - Một nơi quy đổi điểm: `backend/src/constants/eligibility.js` + `utils/eligibility.js` (`toGpa4`, `toIelts`); bỏ `utils/gpa.js`.
-- **Thay đổi hành vi có chủ ý:** TOEFL iBT → IELTS theo bảng ETS (94–101 → 7.0, 79–93 → 6.5, 46–59 → 5.5…) thay cho bảng cũ trong `extractIeltsScore` (94 → 7.5, 79 → 7…); gợi ý theo luật đọc "TOEFL iBT …" trong `english_level` nhận điểm IELTS mới.
+- **Thay đổi hành vi có chủ ý** (C26–C28 trong `docs/intentionalChanges.md`, file mới đưa danh sách C01–C25 vào `dev`): TOEFL iBT → IELTS theo bảng ETS (94–101 → 7.0, 79–93 → 6.5…) thay bảng cũ (94 → 7.5…), điểm gợi ý theo luật đổi theo; route mới `/eligibility`; admin / hồ sơ nhận các trường mới.
 - Bản demo không còn tự đăng xuất sau khi tải.
 ```
 
 - [ ] **Bước 3: Việc tồn đọng** — thêm vào cuối mục `## 6. Việc nhỏ ghi lại để khỏi quên` của `docs/pendingWork.md`:
 
 ```markdown
-- Xét điều kiện (AI gợi ý Phần 2): `scholarships.eligible_nationalities` và `max_age` chưa có nguồn ghi (ingestion và form admin đều không có), nên hai tiêu chí này luôn "Chưa rõ" và `overall` gần như không bao giờ là `eligible`. Cần thêm vào form admin và / hoặc bước AI trích xuất của ingestion.
+- Xét điều kiện (AI gợi ý Phần 2): `scholarships.eligible_nationalities`, `max_age` chỉ admin nhập tay; bộ kéo học bổng không điền nên học bổng kéo về luôn "Chưa rõ" ở hai tiêu chí này (`overall` hiếm khi là `eligible`). Muốn tự điền thì thêm bước trích xuất ở ingestion (chưa làm).
+- Form admin học bổng chưa có ô `min_gpa` / `min_ielts` dù `admin.validation` đã nhận hai trường này.
+- Danh sách quốc tịch trong hồ sơ (`pages/profile/constants/nationalityOptions.js`) có 27 nước; người dùng nước khác chưa chọn được.
 - `extractIeltsScore` chỉ nhận "TOEFL iBT 100" / "TOEFL IBT 100": regex bắt buộc chữ `B` nên "TOEFL 100" trả `null`.
-- Bảng TOEIC → IELTS trong `constants/eligibility.js` là số tạm (không có bảng chính thức), chờ vai trò AI duyệt.
 ```
 
-- [ ] **Bước 4: Thay đổi có chủ ý** — danh sách mã `C##` ở `docs/verify/evidence/intentionalChanges.md` hiện chỉ có trên nhánh `verify/post-refactor` (không có trên `dev`). Không sửa nhánh đó trong PR này. Ghi vào mô tả PR mục "Thay đổi có chủ ý (đề xuất C26–C27)":
-  - C26: TOEFL iBT → IELTS theo bảng ETS (`utils/helpers.js extractIeltsScore` dùng `toIelts`), ảnh hưởng điểm gợi ý theo luật.
-  - C27: route mới `GET /api/scholarships/:id/eligibility` (auth; 400 id không phải UUID; 404 học bổng không có / tắt / hết hạn).
-  Hỏi người phụ trách kiểm định có cần thêm vào `intentionalChanges.md` (câu hỏi mở Q5).
-
-- [ ] **Bước 5: Commit**
+- [ ] **Bước 4: Commit**
 
 ```bash
 git add docs/frontendRules/frontendRules.md CHANGELOG.md docs/pendingWork.md
@@ -1839,7 +2641,7 @@ git commit -m "docs: nhật ký quy tắc, CHANGELOG và việc tồn đọng c�
 
 ---
 
-### Task 13: Kiểm tra cuối và bàn giao
+### Task 18: Kiểm tra cuối và bàn giao
 
 - [ ] **Bước 1: Cổng kiểm tra toàn bộ**
 
@@ -1849,57 +2651,63 @@ cd /Users/hosynguyen/sgEligibility/frontend && npm run lint && npm test 2>&1 | g
 cd /Users/hosynguyen/sgEligibility && node .claude/hooks/ciConventions.mjs upstream/dev
 ```
 
-Kỳ vọng: BE lint `0 errors, 42 warnings` (không tăng), contract `tests 181`, `fail 0`, ingestion `fail 0`; FE lint không lỗi, `tests 144`, `fail 0`, hai bản build `✓ built`; `ciConventions` không báo vi phạm mới (`select('*')` ở `findByIdOrSlug` là dòng cũ, không tính). Sau đó chạy `/verify` và `/review-diff upstream/dev` (be-reviewer, fe-reviewer, security-reviewer) theo `docs/harness.md`, sửa phát hiện thật rồi commit.
+Kỳ vọng: BE lint `0 errors, 42 warnings` (không tăng), contract `tests 186`, `fail 0`, ingestion `fail 0`; FE lint không lỗi, `tests 154`, `fail 0`, hai bản build `✓ built`; `ciConventions` không báo vi phạm mới (`select('*')` ở `findByIdOrSlug` là dòng cũ, không tính). Sau đó chạy `/verify` và `/review-diff upstream/dev` (be-reviewer, fe-reviewer, security-reviewer) theo `docs/harness.md`, sửa phát hiện thật rồi commit.
 
 - [ ] **Bước 2: Checklist CLAUDE.md 1.3**
 
 ```
-□ Số dòng: service 163/200, model 143/250, controller 30/100, component 49 và 38/200, hook 31/150
-□ FE: R1–R11 (không ternary lồng, TONE_CLASS là bản đồ màu duy nhất, nhãn trong constants/, không [Npx], ROUTES, helper có test, hook ở lại trang)
-□ FE màn hình: skeleton, rỗng (hồ sơ chưa điền), lỗi có "Thử lại", có dữ liệu; 360/768/1024/1280px không cuộn ngang
-□ BE route mới: auth; dữ liệu theo req.user.id (không nhận user_id từ client); validate params
+□ Số dòng: eligibility.service 163/200, scholarship.model 143/250, scholarship.controller 30/100,
+  eligibilityPanel 49 và eligibilityList 38/200, profileForm 180/200, scholarshipFormFields 70/200, useEligibility 31/150
+□ FE: R1–R11 (không ternary lồng mới, TONE_CLASS là bản đồ màu duy nhất, nhãn trong constants/, không [Npx], ROUTES, helper có test, hook ở lại trang)
+□ FE màn hình: khối điều kiện đủ skeleton / rỗng (hồ sơ chưa điền) / lỗi có "Thử lại" / có dữ liệu; 360/768/1024/1280px không cuộn ngang (trang chi tiết, tab Hồ sơ)
+□ BE route mới: auth; dữ liệu theo req.user.id (không nhận user_id từ client); validate params; admin route có requireRole('admin') sẵn
 □ BE query: chọn cột cụ thể, đọc song song Promise.all, không N+1; service mới có test
 □ Không console.log, import thừa, code bị comment
 ```
 
 - [ ] **Bước 3: Dừng và báo người dùng**
 
-Báo: số commit, kết quả Bước 1, Task 7 đã chạy trên Supabase local hay chưa, các câu hỏi mở. **Chưa push, chưa mở PR.** Khi được yêu cầu: `git push -u origin feat/aiEligibility`, mở PR vào `dev` của upstream (`HoangAnh-ToiChoi/SchoolarsGo`), mô tả gồm "Lệch so với spec", "Thay đổi có chủ ý (đề xuất C26–C27)", ảnh chụp 3 trạng thái của khối; chỉ merge khi CI xanh đủ các check bắt buộc.
+Báo: số commit, kết quả Bước 1, Task 9 đã chạy trên Supabase local hay chưa, các câu hỏi còn mở. **Chưa push, chưa mở PR.** Khi được yêu cầu: `git push -u origin feat/aiEligibility`, mở PR vào `dev` của upstream (`HoangAnh-ToiChoi/SchoolarsGo`), mô tả gồm "Lệch so với spec", "Thay đổi có chủ ý C26–C28 (`docs/intentionalChanges.md`)", ảnh chụp 3 trạng thái của khối, ô mới ở form admin và hồ sơ; chỉ merge khi CI xanh đủ các check bắt buộc.
 
 ---
 
-## Câu hỏi mở cần người quyết
+## Câu hỏi còn mở
+
+Các câu Q1–Q5 của bản trước đã chốt (mục "Quyết định đã chốt" ở đầu). Còn lại:
 
 | # | Câu hỏi | Mặc định trong kế hoạch |
 |---|---|---|
-| Q1 | `eligible_nationalities` / `max_age` không có nguồn ghi → gần như mọi học bổng `overall = unknown`. Giữ đúng spec, hay coi NULL là "không giới hạn" theo ghi chú migration 008, hay bổ sung 2 cột vào form admin / bước AI của ingestion trước? | Giữ đúng spec (NULL → `unknown`), ghi việc bổ sung nguồn vào `pendingWork.md` |
-| Q2 | GPA thang 10 / 5 → 4: giữ tuyến tính (hiện hành, C10) hay đổi sang bảng bậc thang (8.5–10 → 4.0, 7.0–8.4 → 3.0…)? Spec ghi "vai trò AI cung cấp số liệu" | Giữ tuyến tính |
-| Q3 | Bảng TOEIC → IELTS (cận dưới bảng phổ biến) và đổi TOEFL sang bảng ETS (đổi điểm gợi ý theo luật): vai trò AI duyệt số trước khi merge? | Dùng bảng trong kế hoạch, ghi là thay đổi có chủ ý C26 |
-| Q4 | Kết luận khi `overall = unknown`: câu "Chưa đủ thông tin để kết luận…" có đủ rõ, hay muốn hiện "Đạt các điều kiện đã biết" khi không có `fail` và mọi `unknown` đều do học bổng không ghi? (giao diện cố định không đổi, chỉ đổi chữ FE) | Câu hiện tại |
-| Q5 | Thêm C26–C27 vào `docs/verify/evidence/intentionalChanges.md` (nhánh `verify/post-refactor`) hay chỉ ghi trong PR + CHANGELOG? | Chỉ ghi trong PR + CHANGELOG |
+| M1 | Danh sách quốc tịch của form hồ sơ có 27 nước (Đông Nam Á, Đông Á, Nam Á, vài nước du học phổ biến). Có cần danh sách ISO đầy đủ (~250) không? | 27 nước, ghi vào `pendingWork.md` |
+| M2 | Admin nhập quốc tịch bằng ô chữ "VN, LA" (mã ISO) thay vì chọn nhiều từ danh sách. Có cần ô chọn nhiều không? | Ô chữ + `pattern` |
 
 ---
 
 ## Tự rà kế hoạch so với thiết kế
 
-| Yêu cầu (`aiRecommend.md` + giao việc) | Task |
+| Yêu cầu (`aiRecommend.md` + giao việc + quyết định 2026-12-01 / 02) | Task |
 |---|---|
-| Bảng quy đổi `constants/eligibility.js`: GPA 10 / 5 → 4, TOEFL / TOEIC → IELTS, nơi quy đổi duy nhất | 1, 2 |
+| Bảng quy đổi `constants/eligibility.js`: GPA 10 / 5 → 4, TOEFL / TOEIC → IELTS, nơi quy đổi duy nhất (TOEFL theo ETS, TOEIC cận dưới, đã duyệt) | 1, 2 |
 | `utils/eligibility.js` `toGpa4`, `toIelts` (giao diện cố định 2) | 1 |
-| `eligibility.service` hàm thuần, 5 tiêu chí, pass / fail / unknown theo bảng 4.1, `RECOMMEND_TRUSTED_DEGREE_SOURCES` | 4 |
+| `eligibility.service` hàm thuần, 5 tiêu chí, pass / fail / unknown theo bảng 4.1, `RECOMMEND_TRUSTED_DEGREE_SOURCES`; NULL = `unknown` | 4 |
 | `evaluate(profile, scholarship, today)` đồng bộ, `overall` theo luật cố định, `ELIGIBILITY_*_COLUMNS` | 1, 4 |
 | `GET /scholarships/:id/eligibility`: auth, zod UUID, 404 | 3, 5 |
-| Doc swagger cho route | 6 |
-| Test contract: mỗi tiêu chí đủ 3 trạng thái, đầu vào sai, không tìm thấy | 4 (trạng thái, hồ sơ rỗng, 404), 5 (401, 400, 404, 200), 1–2 (quy đổi, đầu vào sai) |
-| Test trên DB thật | 7 |
-| FE khối "Bạn có đủ điều kiện?": Đạt / Thiếu / Chưa rõ bằng `open` / `urgent` / `fg-muted`; khách "Đăng nhập để kiểm tra" | 9, 10 |
-| FE service + hook TanStack Query, helpers có test, 4 trạng thái | 8, 9, 10 |
-| `demoData` cho GitHub Pages | 11 |
-| Đối chiếu frontendRules R1–R11, ghi Nhật ký quy tắc | 10 (Bước 6), 12, 13 |
-| Danh sách thay đổi có chủ ý | 12 (Bước 2, 4) |
-| Không push / PR khi chưa được yêu cầu; PR vào `dev`, CI xanh rồi merge | Điều kiện trước khi bắt đầu, 13 |
+| Doc swagger cho route + cột mới | 8 |
+| Test contract: mỗi tiêu chí đủ 3 trạng thái, đầu vào sai, không tìm thấy | 1–2 (quy đổi), 4 (trạng thái, hồ sơ rỗng, 404), 5 (401, 400, 404, 200), 6, 7 (giá trị sai, xóa) |
+| Test trên DB thật (cột, mảng `TEXT[]`, xóa giá trị) | 9 |
+| Form admin nhập `eligible_nationalities`, `max_age`: zod, ghi qua model sẵn có, swagger, FE (nhiều quốc gia, trống = chưa rõ), hiện lại khi sửa, test | 6, 8, 9, 13 |
+| Form hồ sơ: ô quốc tịch (chọn từ danh sách) + năm sinh, validate, cho phép xóa, độ hoàn thiện kiểm thật (không đổi) | 7, 14 |
+| Ingestion không tự điền hai cột (ghi rõ, không thêm trích xuất) | 6 (ghi chú), 17 (`pendingWork.md`) |
+| Ghi chú migration 008 lệch: không sửa migration đã chạy, ghi đúng nghĩa vào `docs/database.md` | 16 |
+| FE khối "Bạn có đủ điều kiện?": Đạt / Thiếu / Chưa rõ bằng `open` / `urgent` / `fg-muted`; khách "Đăng nhập để kiểm tra" | 11, 12 |
+| FE service + hook TanStack Query, helpers có test, 4 trạng thái | 10, 11, 12 |
+| `demoData` cho GitHub Pages | 15 |
+| Đối chiếu frontendRules R1–R11, ghi Nhật ký quy tắc | 12 (Bước 6), 17, 18 |
+| `docs/intentionalChanges.md` trên `dev`: C01–C25 chép có lọc + C26–C28 | 16 |
+| C26–C28 cũng ghi ở CHANGELOG, `docs/api.md`, mô tả PR | 8, 17, 18 |
 
-Toàn bộ code BE, FE và test trong kế hoạch được lấy nguyên từ bản đã chạy thử ngày 2026-12-01 trên ảnh chụp `upstream/dev` (`6cae1fc`, đã chứa `cedc045`) trong thư mục nháp ngoài repo:
-- BE: `npm run test:contract` **181 test qua** (160 cũ + 21 mới: 5 quy đổi, 12 service, 4 route), `npm run test:ingestion` 80 qua, `npm run lint` 0 lỗi / 42 cảnh báo (bằng mốc), đặc tả swagger dựng được, quét quy ước (`.claude/hooks/lib/conventions.mjs`) không có vi phạm mới.
-- FE: `npm test` **144 test qua** (136 cũ + 8 mới), `npm run lint` 0 lỗi, `npm run build` và `npm run build:pages` qua; xem bản demo ở 360 / 768 / 1024 / 1280px không cuộn ngang, đủ trạng thái khách / đang tải / có kết quả.
+**Thứ tự phụ thuộc:** 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 (BE xong trước FE). FE: 10 → 11 → 12 (khối điều kiện); 13 cần 6; 14 cần 7 và 12 (làm mới `['eligibility']`); 15 cần 12 và 14 (xem demo). 16 cần hash của 2, 5, 6, 7. 17, 18 cuối cùng.
+
+Toàn bộ code BE, FE và test trong kế hoạch được lấy nguyên từ bản đã chạy thử trên ảnh chụp `upstream/dev` (`6cae1fc`, đã chứa `cedc045`) trong thư mục nháp ngoài repo. **Chạy thử lần 1 (2026-12-01)** phần xét điều kiện; **lần 2 (2026-12-02)** thêm phần admin / hồ sơ:
+- BE: `npm run test:contract` **186 test qua** (160 cũ + 26 mới: 5 quy đổi, 12 service, 4 route, 3 validation admin, 1 service admin, 1 hồ sơ), `npm run test:ingestion` 80 qua, `npm run lint` 0 lỗi / 42 cảnh báo (bằng mốc), đặc tả swagger dựng được, quét quy ước (`.claude/hooks/lib/conventions.mjs`) không có vi phạm mới. Test mới của Task 6, 7 đã kiểm hỏng trước khi sửa (3 / 1 test hỏng) và qua sau khi sửa.
+- FE: `npm test` **154 test qua** (136 cũ + 18 mới), `npm run lint` 0 lỗi, `npm run build` và `npm run build:pages` qua; xem bản demo ở 360 / 768 / 1024 / 1280px không cuộn ngang (trang chi tiết: khách / đang tải / có kết quả; tab Hồ sơ: ô Quốc tịch 27 nước + Năm sinh mở được, % hoàn thiện vẫn 63%).
 - Chưa chạy: `tests/integration/eligibility.test.js` trên Supabase local (máy nháp không bật Docker); khi thiếu môi trường file tự bỏ qua đúng như các test integration khác.

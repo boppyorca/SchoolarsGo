@@ -27,7 +27,7 @@
 
 | # | Chủ đề | Quyết định | Lý do |
 |---|---|---|---|
-| Q1 | Trang `/recommend` cũ vỡ với response mới | Response mới ở **`GET /api/recommend?top_n=`**. **`POST /api/recommend` giữ tạm**, trả dạng cũ rút gọn (`match_score`, `confidence`, `reasons` là chuỗi + dòng kiểm tra, `profile_gaps`) qua `recommendLegacy`. Phần 5 đổi FE sang GET rồi xóa POST + `recommendLegacy` | Trang cũ render `{r}` với mỗi lý do: lý do thành object thì React ném "Objects are not valid as a React child" và **cả trang trắng**; `match_score` mất thì thanh điểm hiện "NaN%". Không sửa FE trong Phần 3, không cần cờ môi trường. Thiết kế 4.3 vốn ghi `GET /recommend` (code hiện tại là POST), nên GET là dạng đích, POST là phần sẽ xóa |
+| Q1 | Trang `/recommend` cũ vỡ với response mới (**đã duyệt 2026-12-02**) | Response mới ở **`GET /api/recommend?top_n=`**. **`POST /api/recommend` giữ tạm**, trả dạng cũ rút gọn (`match_score`, `confidence`, `reasons` là chuỗi + dòng kiểm tra, `profile_gaps`) qua `recommendLegacy`. Phần 5 đổi FE sang GET rồi xóa POST + `recommendLegacy` | Trang cũ render `{r}` với mỗi lý do: lý do thành object thì React ném "Objects are not valid as a React child" và **cả trang trắng**; `match_score` mất thì thanh điểm hiện "NaN%". Không sửa FE trong Phần 3, không cần cờ môi trường. Thiết kế 4.3 vốn ghi `GET /recommend` (code hiện tại là POST), nên GET là dạng đích, POST là phần sẽ xóa |
 | Q2 | `rankClient` khi `RANK_ENABLED` tắt | Trả `null` **không ghi log, không gọi `/health`, không gọi mạng**. Ba ca còn lại (quá giờ, HTTP không 2xx, sai zod) và thêm ca mất mạng / JSON hỏng: ghi 1 dòng cảnh báo + gọi `/health` không chờ | `RANK_ENABLED=false` là mặc định trên production tới khi qua cổng precision@5: ghi log ở mọi request là rác log; đánh thức Space khi đang tắt khẩn cấp là vô nghĩa, và local thường không có `RANK_URL`. Thiết kế 4.5 ghi "đang tắt … gọi `/health`": lệch có chủ ý, sửa câu tương ứng trong `docs/rankContract.md` (Task 9) |
 | Q3 | `x-request-id` | `rankClient` sinh một UUID cho mỗi lần `rank()` / `similar()`, dùng chung cho mọi lô và lời gọi `/health` kèm theo; log BE in cùng UUID | BE chưa có middleware request-id; thêm middleware là việc ngoài phạm vi |
 | Q4 | `rankRequest.json` mục thứ 3 (`text: "   "`) | Test dựng request so `profile`, `items[0..1]`, `options` với file mẫu | Mục 3 là ca biên viết tay cho AI: BE luôn có `title` nên không bao giờ sinh text rỗng |
@@ -63,7 +63,8 @@
 | `backend/tests/contracts/rankValidation.contract.test.js`, `rankClient.contract.test.js`, `recommendModel.contract.test.js`, `similar.contract.test.js` (mới) | test |
 | `backend/tests/contracts/recommendService.contract.test.js`, `recommend.contract.test.js`, `recommendMatch.contract.test.js` | sửa test theo luồng mới |
 | `backend/tests/integration/recommendRank.test.js` (mới) | app thật + Supabase local + AI giả: bật, tắt, chậm |
-| `docs/api.md`, `docs/rankContract.md` | response mới, thay đổi có chủ ý, câu "khi tắt" |
+| `docs/api.md`, `docs/rankContract.md` | response mới, câu "khi tắt" |
+| `docs/intentionalChanges.md` | dòng thay đổi có chủ ý C29 (file do Phần 2 tạo) |
 
 Không đụng `frontend/`, `ai/`, `contracts/`.
 
@@ -104,7 +105,7 @@ Bỏ: `match_score`, `rule_score`, `semantic_score`, `score_breakdown`, `version
 
 Phần 5 đổi trang sang `GET` và đọc `score` (không hiện), `level`, `reasons[].text`, `checks`, `meta.source`, `meta.profileGaps`; sau đó xóa `POST /recommend`, `recommendLegacy`, swagger `post` (deprecated) và sửa `tests/integration/logic.test.js` sang GET.
 
-**Danh sách thay đổi có chủ ý:** danh sách C01–C25 hiện nằm ở `docs/verify/evidence/intentionalChanges.md` trên nhánh `verify/post-refactor`, **chưa có trên `dev`**. Phần 3 ghi thay đổi này vào `docs/api.md` (mục "Thay đổi có chủ ý", có trên `dev`) và đưa sẵn dòng C26 (Task 9 bước 3) để người dùng chép vào `intentionalChanges.md` nếu danh sách đó còn được dùng (câu hỏi mở 1).
+**Danh sách thay đổi có chủ ý:** `docs/intentionalChanges.md` có trên `dev` từ Phần 2 (C01–C28; Phần 2 dùng C26–C28). Phần 3 thêm dòng **C29** vào file đó (Task 9 bước 3); `docs/api.md` chỉ mô tả API.
 
 ---
 
@@ -2310,7 +2311,7 @@ git commit -m "test: integration gợi ý và học bổng tương tự với AI
 ### Task 9: Tài liệu: `docs/api.md`, `docs/rankContract.md`, thay đổi có chủ ý
 
 **Files:**
-- Modify: `docs/api.md`, `docs/rankContract.md`
+- Modify: `docs/api.md`, `docs/rankContract.md`, `docs/intentionalChanges.md`
 
 - [ ] **Bước 1: `docs/api.md`**
 
@@ -2349,11 +2350,7 @@ Công khai. `:id` là UUID (sai dạng → 400). Tối đa 6 học bổng đang 
 { "success": true, "data": [{ "id": "…", "slug": "…", "title": "…" }], "meta": { "source": "rules", "model": null } }
 ```
 
-### Thay đổi có chủ ý (Phần 3 AI gợi ý)
-
-- Response gợi ý mới ở `GET /api/recommend`. Bỏ `match_score`, `rule_score`, `semantic_score`, `score_breakdown`, `version`, `profile_readiness`, `supporting_signals`, `confidence`, `profile_gaps`, `profile_enrichment_gaps`, `eligibility_blockers`, `semantic_reason`.
-- `POST /api/recommend` giữ tạm dạng cũ rút gọn tới khi FE chuyển sang GET (Phần 5).
-- Lọc điều kiện chuyển sang `eligibility.service`: chỉ tiêu chí `fail` mới loại học bổng.
+Thay đổi hành vi của phần này: C29 trong `docs/intentionalChanges.md`.
 ````
 
 Trong bảng `## Endpoint Status`, thay dòng `| POST | /api/recommend | Chưa implement | — |` bằng:
@@ -2377,19 +2374,19 @@ Trong mục `## Phía BE (Phần 3)`, thay đoạn cuối (`` `rankClient` trả
 
 Không sửa file mẫu `contracts/rank/*.json`.
 
-- [ ] **Bước 3: Dòng C26 cho danh sách thay đổi có chủ ý**
+- [ ] **Bước 3: Dòng C29 trong `docs/intentionalChanges.md`**
 
-Danh sách C01–C25 ở `docs/verify/evidence/intentionalChanges.md` (nhánh `verify/post-refactor`, chưa vào `dev`). **Không** sửa nhánh đó trong Phần 3. Trong báo cáo bàn giao (Task 10), đưa nguyên văn dòng sau để người dùng chép vào nếu danh sách còn dùng:
+File do Phần 2 tạo (C01–C28). Lấy hash commit Task 5, Task 6 bằng `git log --oneline upstream/dev..HEAD`, rồi chèn dòng sau vào cuối bảng (trước câu "C01–C17 được nhóm xác nhận…"), thay `<commit Task 5>`, `<commit Task 6>` bằng hash thật. Mã đánh tiếp sau mã lớn nhất đang có trong file; nếu đã có C29 thì dùng mã kế tiếp:
 
 ```markdown
-| C26 | Gợi ý: response mới ở `GET /api/recommend` (`{ scholarship, score, level, reasons: [{kind,text}], checks }` + `meta { source, model, profileGaps }`); `POST /api/recommend` giữ dạng cũ rút gọn (bỏ `rule_score`, `semantic_score`, `profile_readiness`, `profile_enrichment_gaps`, `supporting_signals`, `score_breakdown`, `version`); lọc điều kiện theo `eligibility.service` (chỉ `fail` mới loại); route mới công khai `GET /api/scholarships/:id/similar` | <commit Task 5>, <commit Task 6> |
+| C29 | Gợi ý: response mới ở `GET /api/recommend` (`{ scholarship, score, level, reasons: [{kind,text}], checks }` + `meta { source, model, profileGaps }`); `POST /api/recommend` giữ dạng cũ rút gọn (bỏ `rule_score`, `semantic_score`, `profile_readiness`, `profile_enrichment_gaps`, `supporting_signals`, `score_breakdown`, `version`); lọc điều kiện theo `eligibility.service` (chỉ `fail` mới loại); route mới công khai `GET /api/scholarships/:id/similar` | <commit Task 5>, <commit Task 6> |
 ```
 
 - [ ] **Bước 4: Commit**
 
 ```bash
-git add docs/api.md docs/rankContract.md
-git commit -m "docs: API gợi ý mới, học bổng tương tự; rankContract khớp rankClient"
+git add docs/api.md docs/rankContract.md docs/intentionalChanges.md
+git commit -m "docs: API gợi ý mới, học bổng tương tự; rankContract khớp rankClient; thay đổi có chủ ý C29"
 ```
 
 ---
@@ -2422,7 +2419,7 @@ git diff --name-only upstream/dev...HEAD
 git diff upstream/dev...HEAD -- frontend ai contracts | wc -l
 git diff upstream/dev...HEAD | grep -nE "RANK_KEY=[^ ]+" || echo "không có khóa"
 ```
-Kỳ vọng: chỉ `backend/**`, `docs/api.md`, `docs/rankContract.md`; dòng 2 in `0`; grep chỉ khớp `RANK_KEY=dev-key` trong `.env.example` (khóa giả cho local).
+Kỳ vọng: chỉ `backend/**`, `docs/api.md`, `docs/rankContract.md`, `docs/intentionalChanges.md`; dòng 2 in `0`; grep chỉ khớp `RANK_KEY=dev-key` trong `.env.example` (khóa giả cho local).
 
 - [ ] **Bước 4: `/verify` và `/review-diff dev`**
 
@@ -2433,7 +2430,7 @@ Chạy `/verify`, rồi `/review-diff dev` (dùng `security-reviewer` cho `rankC
 Báo người dùng:
 - `git log --oneline upstream/dev..HEAD`;
 - số test contract / integration;
-- dòng C26 (Task 9 bước 3);
+- dòng C29 đã thêm vào `docs/intentionalChanges.md` (Task 9 bước 3);
 - mục "Việc của người giữ Railway" dưới đây;
 - PR này đổi `docs/rankContract.md` nên cần đủ 3 duyệt FE, BE, AI.
 
@@ -2456,7 +2453,7 @@ Kiểm sau khi bật: gọi `GET /api/recommend` bằng tài khoản thử, `met
 
 ## Câu hỏi còn mở (cần người quyết)
 
-1. **Danh sách thay đổi có chủ ý** sống ở đâu sau đợt kiểm định? Hiện chỉ ở nhánh `verify/post-refactor`. Phần 3 ghi vào `docs/api.md` và đưa sẵn dòng C26; có cần merge `docs/verify/` vào `dev` không?
+1. ~~Danh sách thay đổi có chủ ý sống ở đâu?~~ **Đã chốt 2026-12-02:** `docs/intentionalChanges.md` trên `dev` (Phần 2 tạo, C01–C28); Phần 3 thêm C29. Không đưa `docs/verify/` vào `dev`.
 2. **Ngưỡng `level` cho `ai`** (0.6 / 0.3) là tạm; Phần 4 phải trả về ngưỡng chốt cùng ánh xạ điểm của model được chọn.
 3. **Chứng chỉ gửi AI (Q5):** có muốn BE thêm `{ type: 'ielts', score }` quy đổi bằng `toIelts` khi người dùng chỉ có TOEFL / TOEIC không? Lợi: AI có lý do "IELTS … đạt yêu cầu"; hại: câu lý do ghi IELTS cho người không có IELTS. Kế hoạch đang **không** quy đổi.
 4. **`blockers` trong `recommendMatch.ruleFit`** không còn được dùng (Q7). Xóa ở một PR dọn sau (kèm chuyển test R20 sang `eligibility`), hay giữ cho script phương án 0 của Phần 4?
