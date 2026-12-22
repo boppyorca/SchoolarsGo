@@ -1,6 +1,6 @@
 # Kế hoạch làm giàu dữ liệu cho chatbot ScholarsGo
 
-Ngày 22/12/2026 · Trạng thái: **bản đề xuất, chờ duyệt** · Chưa thay đổi dữ liệu nào.
+Ngày 22/12/2026 · Trạng thái: **đã duyệt hướng "làm sâu trước, mở rộng sau"** (22/12/2026) · Cập nhật sau bản thử 10 học bổng, xem mục 5.
 
 ## 1. Tóm tắt
 
@@ -72,7 +72,21 @@ Nguồn của 80 học bổng còn mở: scholarshiproar 24, opportunitiesforyou
 - Gắn nhãn dữ liệu hiện tại là **v1** (102 học bổng, 136 đoạn văn bản). Mọi số benchmark hiện tại thuộc v1.
 - Dữ liệu mới vào **v2**, dùng chỉ mục riêng. Chatbot chỉ chuyển sang v2 sau khi có điểm cuối trên v1, dự kiến khoảng 26/12.
 
-### Đợt 1. Làm sâu 80 học bổng đang mở
+### Kết quả bản thử 10 học bổng (22/12/2026)
+
+Mẫu nhỏ, tỉ lệ có thể khác khi chạy đủ 80.
+
+- 2 học bổng đã đóng nhưng vẫn được coi là còn mở vì cột hạn trống: UNITAR (30/06/2026), McCain (15/03/2026).
+- 1 học bổng có vẻ chỉ dành cho người nước ngoài (Đại học Tôn Đức Thắng), 1 cặp nghi trùng (GREAT Scholarships).
+- **7/10 học bổng có trang chính thức chặn lấy tự động.** Không vượt chặn: người duyệt mở trang và kiểm tay. Nếu tỉ lệ giữ nguyên, khoảng 56/80 học bổng cần làm vậy.
+
+### Đợt 1a. Dọn trước khi thêm
+
+Rà 80 học bổng để tìm bản ghi đã đóng, trùng nhau, hoặc không nhận người Việt. Đây là lỗi nặng nhất vì chatbot có thể khuyên nộp vào chỗ không nộp được. Các bản ghi này bị loại khỏi v2; DB production do nhóm sửa.
+
+### Đợt 1b. Làm sâu các học bổng còn lại
+
+Thứ tự trường theo mức hại khi sai: hạn nộp và người Việt có được nộp không, rồi điều kiện, link nộp đơn, hồ sơ, quyền lợi.
 
 1. **Lấy lại bài gốc** theo `source_url`, giữ cấu trúc tiêu đề và mọi link.
 2. **Tìm link chính thức:** lấy link ở mục "Website" hoặc "Official link", lần theo link rút gọn, bỏ link quảng cáo và trang tổng hợp khác, chấm điểm theo tên miền (`.edu`, `.ac.*`, `.gov`, tên đơn vị cấp).
@@ -161,7 +175,7 @@ Mọi con số trước và sau được ghi vào `scholarsgoChatbotEvidence.doc
 | Tuần 28/12 | Đợt 3 ưu tiên 1, 5 bài cẩm nang thêm | Đợt 1 xong |
 | Đầu tháng 1/2027 | Đợt 3 ưu tiên 2, bắt đầu Đợt 4 | Kết quả đo v2 |
 
-**Công duyệt của nhóm:** ước khoảng 3–5 phút mỗi học bổng, tức 4–7 giờ cho 80 học bổng. Chia 3 người thì mỗi người khoảng 1,5–2,5 giờ.
+**Công duyệt của nhóm:** ước khoảng 3–5 phút mỗi học bổng, tức 4–7 giờ cho 80 học bổng. Chia 3 người thì mỗi người khoảng 1,5–2,5 giờ. Bản thử cho thấy phần kiểm tay có thể lớn hơn; tính lại khi có kết quả trích.
 
 ## 10. Rủi ro
 
