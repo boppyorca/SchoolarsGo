@@ -15,10 +15,12 @@
 ## Điều kiện trước khi bắt đầu (bắt buộc)
 
 1. **Phần 1 đã merge** vào `dev`: PR #75, merge commit `cedc045`. `dev` có `contracts/rank/` và `ai/`.
-2. **Phần 2 đã merge vào `dev`.** Phần 3 dùng đúng giao diện sau của Phần 2 (Task 0 kiểm lại trên code thật):
-   - `backend/src/constants/eligibility.js` xuất `CRITERION = { DEGREE: 'degree', GPA: 'gpa', IELTS: 'ielts', NATIONALITY: 'nationality', MAX_AGE: 'maxAge' }`, `STATUS = { PASS: 'pass', FAIL: 'fail', UNKNOWN: 'unknown' }`, `OVERALL = { ELIGIBLE: 'eligible', INELIGIBLE: 'ineligible', UNKNOWN: 'unknown' }`, `ELIGIBILITY_PROFILE_COLUMNS`, `ELIGIBILITY_SCHOLARSHIP_COLUMNS` (danh sách cột thô cần SELECT);
-   - `backend/src/utils/eligibility.js` xuất `toGpa4(value, scale)` → số thang 4 (2 chữ số) hoặc `null`; `toIelts(type, score)` → IELTS tương đương hoặc `null`;
-   - `backend/src/services/eligibility.service.js` (bản dùng chung) có method đồng bộ thuần `evaluate(profile, scholarship, today)` → `{ overall, checks: [{ criterion, status, need, have }] }`; `profile` / `scholarship` là bản ghi thô snake_case; `need` / `have` là chuỗi tiếng Việt hoặc `null`.
+2. **Phần 2 đã merge vào `dev`** (PR #81, nhánh `feat/aiEligibility`; lúc viết kế hoạch chưa merge, HEAD `6471a54` đã gồm `upstream/dev` `b6c0646`: kiểm phiên mỗi request, khóa đăng nhập). Kế hoạch này viết và chạy thử trên code `6471a54`. Giao diện Phần 2 mà Phần 3 dùng (Task 0 kiểm lại):
+   - `backend/src/constants/eligibility.js`: `CRITERION = { DEGREE: 'degree', GPA: 'gpa', IELTS: 'ielts', NATIONALITY: 'nationality', MAX_AGE: 'maxAge' }`, `STATUS = { PASS, FAIL, UNKNOWN }` (`'pass' | 'fail' | 'unknown'`), `OVERALL`, `ELIGIBILITY_PROFILE_COLUMNS = 'gpa, english_level, certificates, target_degree, nationality, birth_year'`, `ELIGIBILITY_SCHOLARSHIP_COLUMNS = 'id, degree, degree_source, min_gpa, min_ielts, eligible_nationalities, max_age'` (chuỗi), `CERTIFICATE`, `DEGREE_LABELS`, `ELIGIBILITY_TEXT`; file này **không import** gì;
+   - `backend/src/utils/eligibility.js`: `toGpa4(value, scale = 4)` (thang 4, 2 chữ số; thiếu / ngoài thang → `null`), `toIelts(type, score)` (IELTS / TOEFL / TOEIC → IELTS; loại khác, ngoài thang, **TOEFL ≤ 6** (thang 1–6 mới, chưa rõ thang) → `null`), `certificateKey(type)` (`"IELTS Academic"` → `'ielts'`, `"TOEFL iBT"` → `'toefl'`; CEFR, TOEFL ITP… → `null`), `hasValidCertificateScore`;
+   - `profiles.gpa` **đã lưu theo thang 4** (profile.service quy đổi khi lưu, R33; `gpa_scale` luôn `'4.0'`); `nationality` là mã ISO 2 chữ, chữ hoa (validation `transform`);
+   - `backend/src/services/eligibility.service.js` (bản dùng chung): `evaluate(profile, scholarship, today)` đồng bộ thuần → `{ overall, checks: [{ criterion, status, need, have }] }`, `today` = `'YYYY-MM-DD'` giờ VN (`vnToday()`). `need` / `have` là chuỗi tiếng Việt hoặc `null`: bậc học `'Thạc sĩ'`, bậc từ nguồn chưa tin `'Thạc sĩ (chưa chắc, xem bài gốc)'`, GPA `'3.2/4'`, IELTS `'6.5'` / `'7.0'` / `'6.5 (quy đổi từ TOEFL iBT 80)'`, quốc tịch mã ISO `'JP, KR'`, tuổi `'tối đa 30 tuổi'` / `'sinh năm 2003'`. Học bổng `Any` chỉ `pass` khi `degree_source` thuộc `RECOMMEND_TRUSTED_DEGREE_SOURCES`, nguồn khác (kể cả NULL, mặc định của bộ kéo cho `Any`) là `unknown`;
+   - `backend/src/utils/scholarshipVocabulary.js` (từ `upstream/dev`): `isSameCountry(scholarshipCountry, wantedCountry)`, `degreeSatisfies(scholarshipDegree, wantedDegree)`; hằng `Any` có hai bản sẵn (`RECOMMEND_ANY_DEGREE` ở `constants/recommend.js`, `ANY_DEGREE` ở `constants/scholarshipVocabulary.js`): Phần 3 **không thêm bản thứ ba**.
 3. **Nhánh làm việc** `feat/aiRecommend` tạo từ `upstream/dev` **sau khi** Phần 2 merge, trong worktree riêng (`/Users/hosynguyen/sgPart3`), không làm trong worktree chính.
 4. **Không push, không mở PR** khi người dùng chưa yêu cầu rõ. Khi được yêu cầu: PR vào `dev`, CI xanh (4 check + check AI) rồi mới merge (CLAUDE.md 1.1).
 5. Biến môi trường mới **không** cần có ngay trên Railway: thiếu `RANK_ENABLED` thì AI tắt, BE chạy phương án 0 như hiện nay. Việc đặt biến: mục "Việc của người giữ Railway" ở cuối.
@@ -31,14 +33,16 @@
 | Q2 | `rankClient` khi `RANK_ENABLED` tắt | Trả `null` **không ghi log, không gọi `/health`, không gọi mạng**. Ba ca còn lại (quá giờ, HTTP không 2xx, sai zod) và thêm ca mất mạng / JSON hỏng: ghi 1 dòng cảnh báo + gọi `/health` không chờ | `RANK_ENABLED=false` là mặc định trên production tới khi qua cổng precision@5: ghi log ở mọi request là rác log; đánh thức Space khi đang tắt khẩn cấp là vô nghĩa, và local thường không có `RANK_URL`. Thiết kế 4.5 ghi "đang tắt … gọi `/health`": lệch có chủ ý, sửa câu tương ứng trong `docs/rankContract.md` (Task 9) |
 | Q3 | `x-request-id` | `rankClient` sinh một UUID cho mỗi lần `rank()` / `similar()`, dùng chung cho mọi lô và lời gọi `/health` kèm theo; log BE in cùng UUID | BE chưa có middleware request-id; thêm middleware là việc ngoài phạm vi |
 | Q4 | `rankRequest.json` mục thứ 3 (`text: "   "`) | Test dựng request so `profile`, `items[0..1]`, `options` với file mẫu | Mục 3 là ca biên viết tay cho AI: BE luôn có `title` nên không bao giờ sinh text rỗng |
-| Q5 | `certificates` gửi AI | Chỉ chứng chỉ có `score` số, `type` viết thường; chứng chỉ chỉ có `level` (CEFR B1) bị bỏ; không tự sinh IELTS từ TOEFL / `english_level` | Hợp đồng bắt `score` là số. Tự quy đổi sẽ khiến AI viết "IELTS 7.0 của bạn…" cho người chỉ có TOEFL. Câu hỏi mở 3 |
+| Q5 | `certificates` gửi AI | Chỉ chứng chỉ có `score` số. `type` = `certificateKey(type)` của Phần 2 (`"IELTS Academic"` → `ielts`), loại khác viết thường (`"PTE Academic"` → `pte academic`). IELTS / TOEFL / TOEIC chỉ gửi khi `toIelts` quy đổi được (bỏ điểm ngoài thang và TOEFL ≤ 6). Chứng chỉ chỉ có `level` (CEFR B1) bị bỏ; không tự sinh IELTS từ TOEFL / `english_level` | Hợp đồng bắt `score` là số, `type` chữ thường. Cùng tên loại với xét điều kiện thì AI và khối "Điều kiện" nói cùng một chứng chỉ. TOEFL 5 gửi đi thì AI dễ hiểu là 5/120. Tự quy đổi sẽ khiến AI viết "IELTS 7.0 của bạn…" cho người chỉ có TOEFL. Câu hỏi mở 3 |
 | Q6 | `kind` lý do của phương án 0 | `recommendMatch` trả `{ kind, text }`: GPA, IELTS, bậc học, hạn nộp → `requirement`; quốc gia, ngành, ngữ nghĩa → `field`. Không cắt còn 3 ở BE | Cùng dạng với AI. Cắt 3 làm mất lý do IELTS mà `tests/integration/logic.test.js` đang kiểm; FE Phần 5 tự hiện tối đa 3 |
 | Q7 | Lọc của phương án 0 | Chỉ lọc theo `eligibility.service` (tiêu chí `fail`), không còn đọc `blockers` của `ruleFit` | "Một quy tắc = một nơi". `blockers` vẫn được tính trong `recommendMatch` (còn test R20), dọn ở PR sau (câu hỏi mở 4) |
-| Q8 | Dòng "Cần kiểm tra" | Tối đa 1 dòng. Ưu tiên tiêu chí hồ sơ còn thiếu mà học bổng có yêu cầu, sau đó theo thứ tự IELTS → GPA → bậc học → quốc tịch → tuổi. 3 mẫu câu: "Chưa rõ yêu cầu {nhãn}, hãy xem bài gốc" (học bổng không ghi), "Hồ sơ chưa có {nhãn} để đối chiếu (cần: {need})", "Chưa chắc bạn đạt yêu cầu {nhãn}, hãy xem bài gốc" (có cả `need` lẫn `have`: bậc học từ nguồn chưa tin, tuổi sát ngưỡng; không chèn `need` vì kế hoạch Phần 2 đã ghi sẵn "(chưa chắc, xem bài gốc)" trong đó) | Dòng người dùng tự làm được (bổ sung hồ sơ) có ích hơn dòng "xem bài gốc" |
+| Q8 | Dòng "Cần kiểm tra" | Tối đa 1 dòng. Ưu tiên tiêu chí hồ sơ còn thiếu mà học bổng có yêu cầu, sau đó theo thứ tự IELTS → GPA → bậc học → quốc tịch → tuổi. 3 mẫu câu: "Chưa rõ yêu cầu {nhãn}, hãy xem bài gốc" (học bổng không ghi), "Hồ sơ chưa có {nhãn} để đối chiếu (cần: {need})", "Chưa chắc bạn đạt yêu cầu {nhãn}, hãy xem bài gốc" (có cả `need` lẫn `have`: bậc học từ nguồn chưa tin, tuổi sát ngưỡng; không chèn `need` vì Phần 2 đã ghi sẵn "(chưa chắc, xem bài gốc)" trong đó). `need` chèn nguyên chữ của Phần 2 (`3.2/4`, `7.0`, `JP, KR`) | Dòng người dùng tự làm được (bổ sung hồ sơ) có ích hơn dòng "xem bài gốc". Chạy thử thấy dòng "Chưa rõ yêu cầu quốc tịch" hiện ở gần như mọi thẻ: câu hỏi mở 7 |
 | Q9 | Ngưỡng `level` | `ai`: high ≥ 0.6, medium ≥ 0.3; `rules`: high ≥ 0.6, medium ≥ 0.4. Đặt trong `constants/recommend.js` | Ngưỡng `ai` là **tạm**, Phần 4 chốt bằng thí nghiệm. Với `mock-1`, điểm mẫu 0.2981 → `low` |
 | Q10 | `similar`: cache | Theo id, tối đa 500 mục, bỏ mục cũ nhất. Kết quả AI giữ 1 giờ; kết quả dự phòng chỉ giữ 5 phút | Space ngủ thì lần đầu là dự phòng; giữ 1 giờ thì trang đó dùng luật suốt 1 giờ dù AI đã thức |
-| Q11 | `similar`: id, ứng viên, 404 | `:id` chỉ nhận UUID (400 nếu sai). Ứng viên = mọi học bổng đang mở, chưa quá hạn, đọc bằng `findSimilarCandidates()` (7 cột nhẹ); học bổng gốc không nằm trong đó (đã tắt / quá hạn / không có) → 404 `SCHOLARSHIP_NOT_FOUND`. Dự phòng: cùng quốc gia **và** (cùng bậc **hoặc** `similarity(ngành) ≥ 0.5`), hạn gần nhất trước, hạn NULL cuối, tối đa 6 | FE đã có `id` sau khi tải trang chi tiết; trang chi tiết cũng 404 với học bổng hết hạn |
+| Q11 | `similar`: id, ứng viên, 404 | `:id` chỉ nhận UUID (400 nếu sai, dùng `scholarshipIdParamsSchema` Phần 2 đã thêm). Ứng viên = mọi học bổng đang mở, còn hạn theo **luật hạn nộp chung** (`openDeadlineSql()`, hạn trả `to_char(deadline,'YYYY-MM-DD')` như `findCandidates`), đọc bằng `findSimilarCandidates()` (7 cột nhẹ); học bổng gốc không nằm trong đó (đã tắt / quá hạn / không có) → 404 `SCHOLARSHIP_NOT_FOUND`. Dự phòng: cùng quốc gia theo `isSameCountry` (`"Nhật Bản"` = `"Japan"`) **và** (bậc hợp theo `degreeSatisfies` (học bổng `Any` hợp mọi bậc, gốc `Any` nhận mọi bậc) **hoặc** `textSimilarity(ngành) ≥ 0.5`), hạn gần nhất trước, hạn NULL cuối, tối đa 6 | FE đã có `id` sau khi tải trang chi tiết; trang chi tiết cũng 404 với học bổng hết hạn. So với `now()` thì học bổng biến mất từ 07:00 ngày hạn (R25); so chữ nước / bậc tự viết là lặp luật đã có ở `utils/scholarshipVocabulary.js` |
 | Q12 | Hằng số "Cần kiểm tra" | Đặt ở file riêng `constants/recommendChecks.js` | Cần `CRITERION` của `constants/eligibility.js`. `eligibility.service` (Phần 2) đọc `constants/recommend.js` (`RECOMMEND_TRUSTED_DEGREE_SOURCES`); giữ `recommend.js` không phụ thuộc ngược `constants/eligibility.js` để Phần 2 có đổi gì cũng không sinh import vòng |
+| Q13 | `recommendMatch.service.js` quá 200 dòng | Trên `6471a54` file đã 194 dòng; thêm `{ kind, text }` thì vượt 200. Tách `similarity` (+ `#normalizeText`, `#tokenize`) ra `utils/textSimilarity.js` (`textSimilarity(left, right)`), hành vi giữ nguyên; `recommendMatch` còn 176 dòng | Hàm có 2 nơi dùng (`recommendMatch.service`, `similar.service` Task 6) nên vào `utils/` đúng CLAUDE.md 4.3 |
+| Q14 | Quy ước code mới của `dev` | Mọi khối code: import 2 nhóm (thư viện / `node:` trên, 1 dòng trống, `~/` và `./` dưới), thân hàm > 3 dòng chia cụm bằng dòng trống. CI kiểm phần import ở `backend/src` (`ciConventions.mjs`, `scripts/fixImportOrder.mjs --check`); file test viết cùng kiểu | CLAUDE.md mục 2 |
 
 ## Bản đồ file
 
@@ -49,7 +53,8 @@
 | `backend/src/constants/rank.js` (mới) | đường dẫn, lô 200, giới hạn ký tự, `kind`, mã skip, lý do lỗi |
 | `backend/src/validations/rank.validation.js` (mới) | zod response `/v1/rank`, `/v1/similar` (strip) |
 | `backend/src/services/rankClient.js` (mới) | dựng request, chia lô, gọi, gộp điểm, trả `null` + log + `/health` |
-| `backend/src/services/recommendMatch.service.js` | lý do thành `{ kind, text }` |
+| `backend/src/utils/textSimilarity.js` (mới) | `textSimilarity` tách từ `recommendMatch.service` (Q13) |
+| `backend/src/services/recommendMatch.service.js` | lý do thành `{ kind, text }`, dùng `textSimilarity` |
 | `backend/src/constants/recommend.js` | trọng số, `RECOMMEND_SOURCE`, `RECOMMEND_LEVEL`, ngưỡng `level` |
 | `backend/src/constants/recommendChecks.js` (mới) | thứ tự, nhãn, mẫu câu dòng "Cần kiểm tra" |
 | `backend/src/models/recommend.model.js` | thêm `findSimilarCandidates()` |
@@ -61,12 +66,12 @@
 | `backend/src/docs/swagger/shared.js`, `recommend.paths.js`, `scholarships.paths.js` | tài liệu `/api-docs` |
 | `backend/tests/contracts/helpers/fakeRankServer.js` (mới) | server AI giả trả đúng file mẫu (contract + integration dùng chung) |
 | `backend/tests/contracts/rankValidation.contract.test.js`, `rankClient.contract.test.js`, `recommendModel.contract.test.js`, `similar.contract.test.js` (mới) | test |
-| `backend/tests/contracts/recommendService.contract.test.js`, `recommend.contract.test.js`, `recommendMatch.contract.test.js` | sửa test theo luồng mới |
+| `backend/tests/contracts/recommendService.contract.test.js`, `recommend.contract.test.js`, `recommendMatch.contract.test.js`, `scholarshipVocabulary.contract.test.js` | sửa test theo luồng mới (lý do là `{ kind, text }`) |
 | `backend/tests/integration/recommendRank.test.js` (mới) | app thật + Supabase local + AI giả: bật, tắt, chậm |
 | `docs/api.md`, `docs/rankContract.md` | response mới, câu "khi tắt" |
-| `docs/intentionalChanges.md` | dòng thay đổi có chủ ý C29 (file do Phần 2 tạo) |
+| `docs/intentionalChanges.md` | dòng thay đổi có chủ ý C30 (file đã tới C29) |
 
-Không đụng `frontend/`, `ai/`, `contracts/`.
+Không đụng `frontend/`, `ai/`, `contracts/`. Không thêm migration (`dev` đang tới `021_loginLockout.sql`).
 
 ## Thay đổi response (có chủ ý) và chỗ FE sẽ vỡ
 
@@ -88,11 +93,11 @@ Bỏ: `match_score`, `rule_score`, `semantic_score`, `score_breakdown`, `version
 
 **`POST /api/recommend`** (giữ tạm, Q1): `data = [{ scholarship, match_score, confidence, reasons: string[], profile_gaps }]`. So với hiện nay vẫn bỏ `rule_score`, `semantic_score`, `profile_enrichment_gaps`, `profile_readiness`, `supporting_signals`, `score_breakdown`, `version`; `match_score` là `score` mới (thang 0–1, AI hoặc luật).
 
-**Trường FE đang đọc** (`frontend/src/pages/recommend/index.jsx`, gọi `POST /recommend` qua `services/recommend.service.js` + `hooks/useRecommend.js`):
+**Trường FE đang đọc** (`frontend/src/pages/recommend/index.jsx`, gọi `POST /recommend` qua `services/recommend.service.js` + `hooks/useRecommend.js`; hook trả `toPayload` của `utils/apiPayload.js`, tức `data` là mảng `body.data`):
 
 | Trường | Chỗ dùng | Với `GET` mới | Với `POST` tạm |
 |---|---|---|---|
-| `data.data[]` | danh sách | còn | còn |
+| `data` (= `body.data`, mảng) | danh sách | còn | còn |
 | `scholarship.{id, slug, title, provider, country, degree}` | thẻ, link | còn | còn |
 | `match_score` | `MatchBar` (`Math.round(score*100)`) | **mất → "NaN%"** | còn |
 | `reasons[]` render `{r}` | danh sách lý do | **object → React ném lỗi, trang trắng** | chuỗi, còn |
@@ -105,7 +110,9 @@ Bỏ: `match_score`, `rule_score`, `semantic_score`, `score_breakdown`, `version
 
 Phần 5 đổi trang sang `GET` và đọc `score` (không hiện), `level`, `reasons[].text`, `checks`, `meta.source`, `meta.profileGaps`; sau đó xóa `POST /recommend`, `recommendLegacy`, swagger `post` (deprecated) và sửa `tests/integration/logic.test.js` sang GET.
 
-**Danh sách thay đổi có chủ ý:** `docs/intentionalChanges.md` có trên `dev` từ Phần 2 (C01–C28; Phần 2 dùng C26–C28). Phần 3 thêm dòng **C29** vào file đó (Task 9 bước 3); `docs/api.md` chỉ mô tả API.
+**Ghi chú cho Phần 5 (hook FE):** `GET /recommend` và `GET /scholarships/:id/similar` có `meta`, nên theo quy ước `utils/apiPayload.js` hook phải dùng `toPage` (trả `{ items, meta }`), không dùng `toPayload` như `useRecommend` hiện nay; `useSimilarScholarships` cũng vậy. Cache sửa tay (`setQueryData`) giữ đúng dạng `{ items, meta }`.
+
+**Danh sách thay đổi có chủ ý:** `docs/intentionalChanges.md` (C01–C29; Phần 2 dùng C26–C29). Phần 3 thêm dòng **C30** vào file đó (Task 9 bước 3); `docs/api.md` chỉ mô tả API.
 
 ---
 
@@ -117,13 +124,14 @@ Phần 5 đổi trang sang `GET` và đọc `score` (không hiện), `level`, `r
 cd /Users/hosynguyen/SchoolarsGo
 git fetch upstream
 git merge-base --is-ancestor cedc045 upstream/dev && echo "dev có Phần 1"
-for f in backend/src/constants/eligibility.js backend/src/utils/eligibility.js backend/src/services/eligibility.service.js; do
+for f in backend/src/constants/eligibility.js backend/src/utils/eligibility.js backend/src/services/eligibility.service.js backend/src/utils/scholarshipVocabulary.js; do
   git cat-file -e "upstream/dev:$f" && echo "có $f"
 done
-git log --oneline cedc045..upstream/dev -- backend/src/services/recommend.service.js backend/src/services/recommendMatch.service.js backend/src/models/recommend.model.js backend/src/routes/scholarships.routes.js backend/src/validations/scholarship.validation.js
+git merge-base --is-ancestor 6471a54 upstream/dev && echo "dev có bản Phần 2 mà kế hoạch đã chạy thử"
+git log --oneline 6471a54..upstream/dev -- backend/src/services/recommend.service.js backend/src/services/recommendMatch.service.js backend/src/models/recommend.model.js backend/src/routes/scholarships.routes.js backend/src/controllers/scholarship.controller.js backend/src/constants/recommend.js backend/src/middlewares/auth.js backend/tests/contracts/recommend.contract.test.js backend/tests/integration/helpers/app.js
 ```
 
-Kỳ vọng: in `dev có Phần 1` và đủ 3 dòng `có …`. Thiếu dòng nào thì **dừng** (Phần 2 chưa merge). Lệnh `git log` cuối liệt kê commit của Phần 2 (hoặc refactor khác) đã đụng các file Phần 3 sẽ sửa: đọc diff của chúng trước, vì các bước "thay đoạn A bằng đoạn B" bên dưới viết theo code ở `cedc045`.
+Kỳ vọng: in `dev có Phần 1` và đủ 4 dòng `có …`. Thiếu dòng nào thì **dừng** (Phần 2 chưa merge). Dòng "dev có bản Phần 2…" không in (PR #81 merge bằng squash / rebase) thì vẫn làm được, nhưng đọc kỹ kết quả `git log` cuối. `git log` cuối liệt kê commit sau `6471a54` đã đụng file Phần 3 sẽ sửa: các bước "thay đoạn A bằng đoạn B" bên dưới viết theo code ở `6471a54`, có commit nào thì đọc diff trước.
 
 - [ ] **Bước 2: Tạo worktree và nhánh**
 
@@ -134,7 +142,7 @@ npm ci
 npm run test:contract 2>&1 | tail -8
 ```
 
-Kỳ vọng: `fail 0`. Ghi lại số `pass` (gọi là **N0**), các task sau so với số này.
+Kỳ vọng: `fail 0`. Ghi lại số `pass` (gọi là **N0**; trên `6471a54` là **378**), các task sau so với số này.
 
 - [ ] **Bước 3: Kiểm giao diện Phần 2 trên code thật**
 
@@ -145,29 +153,32 @@ const c = await import('~/constants/eligibility.js');
 const u = await import('~/utils/eligibility.js');
 const { default: s } = await import('~/services/eligibility.service.js');
 console.log(Object.values(c.CRITERION).join(','), Object.values(c.STATUS).join(','), Object.values(c.OVERALL).join(','));
-console.log(c.ELIGIBILITY_PROFILE_COLUMNS, c.ELIGIBILITY_SCHOLARSHIP_COLUMNS);
-console.log(typeof u.toGpa4, typeof u.toIelts, typeof s.evaluate, u.toGpa4(3.4, '4.0'), u.toGpa4(null, '4.0'));
-const r = s.evaluate({ gpa: 3.4, gpa_scale: '4.0', english_level: 'IELTS 7.0', certificates: [], target_degree: 'Master', nationality: 'VN', birth_year: 2003 }, { degree: 'Master', degree_source: 'title', min_gpa: 3.2, min_ielts: 6.5, eligible_nationalities: null, max_age: null }, '2026-12-01');
+console.log(c.ELIGIBILITY_PROFILE_COLUMNS, '|', c.ELIGIBILITY_SCHOLARSHIP_COLUMNS);
+console.log(typeof u.toGpa4, typeof u.toIelts, typeof u.certificateKey, typeof s.evaluate, u.toGpa4(3.4), u.toGpa4(8.5, 10), u.toGpa4(null), u.toIelts('TOEFL iBT', 100), u.toIelts('TOEFL', 5), u.certificateKey('IELTS Academic'), u.certificateKey('CEFR'));
+const r = s.evaluate({ gpa: 3.4, english_level: null, certificates: [{ type: 'IELTS', score: 7 }], target_degree: 'Master', nationality: 'VN', birth_year: 2003 }, { degree: 'Master', degree_source: 'title', min_gpa: 3.2, min_ielts: 6.5, eligible_nationalities: null, max_age: null }, '2026-12-03');
 console.log(JSON.stringify(r));
+console.log(JSON.stringify(s.evaluate({ target_degree: 'Master' }, { degree: 'Any', degree_source: null }, '2026-12-03').checks[0]));
 "
-grep -n "import" src/constants/eligibility.js
+grep -c "^import" src/constants/eligibility.js
 ```
 
-Kỳ vọng:
-- dòng 1: `degree,gpa,ielts,nationality,maxAge pass,fail,unknown eligible,ineligible,unknown`;
-- dòng 2: hai danh sách cột (mảng chuỗi hoặc chuỗi `"a, b"`; test Task 4 đọc được cả hai);
-- dòng 3: `function function function 3.4 null`;
-- dòng 4: `{"overall":…,"checks":[{"criterion":"degree","status":…,"need":…,"have":…}, …]}` đủ 5 tiêu chí.
+Kỳ vọng (bản chạy thử trên `6471a54`):
+- `degree,gpa,ielts,nationality,maxAge pass,fail,unknown eligible,ineligible,unknown`;
+- `gpa, english_level, certificates, target_degree, nationality, birth_year | id, degree, degree_source, min_gpa, min_ielts, eligible_nationalities, max_age` (test Task 4 đọc được cả chuỗi lẫn mảng);
+- `function function function function 3.4 3.4 null 7 null ielts null`;
+- `{"overall":"unknown","checks":[{"criterion":"degree","status":"pass","need":"Thạc sĩ","have":"Thạc sĩ"},{"criterion":"gpa","status":"pass","need":"3.2/4","have":"3.4/4"},{"criterion":"ielts","status":"pass","need":"6.5","have":"7.0"},{"criterion":"nationality","status":"unknown","need":null,"have":"VN"},{"criterion":"maxAge","status":"unknown","need":null,"have":"sinh năm 2003"}]}`;
+- `{"criterion":"degree","status":"unknown","need":"Mọi bậc học (chưa chắc, xem bài gốc)","have":"Thạc sĩ"}`;
+- `0` (constants/eligibility.js không import gì).
 
 **Nếu code Phần 2 khác giao diện trên, sửa Phần 3 theo Phần 2 thật** (không sửa Phần 2 trong nhánh này):
 
 | Khác ở đâu | Sửa ở Phần 3 |
 |---|---|
 | Tên / giá trị `CRITERION`, `STATUS` khác | `constants/recommendChecks.js` (Task 4), `recommend.service.js` (`STATUS.FAIL`, `STATUS.UNKNOWN`), dữ liệu giả trong test Task 5 |
-| `toGpa4(3.4, '4.0')` không ra `3.4` (không nhận thang dạng chuỗi) | trong `rankClient.#toProfile` (Task 2) gọi `toGpa4(profile.gpa, Number(profile.gpa_scale) \|\| PROFILE_DEFAULT_GPA_SCALE)` (import từ `constants/profile.js`) |
+| `profiles.gpa` không còn lưu theo thang 4 (`toGpa4(8.5, 10)` vẫn ra 3.4 nhưng `gpa_scale` khác `'4.0'`) | `rankClient.#toProfile` (Task 2) gọi `toGpa4(profile.gpa, profile.gpa_scale)` |
+| `certificateKey` / `toIelts` đổi tên hoặc dạng trả | `rankClient.#isSendable`, `#toCertificate` (Task 2) và test chứng chỉ của Task 2 |
 | `evaluate` cần `today` kiểu khác `'YYYY-MM-DD'` | `recommend.service.#keepEligible` (Task 5) |
-| `need` / `have` không phải chuỗi hoặc `null` | `recommend.service.#checkText` |
-| `scholarship.validation.js` chưa có `scholarshipIdParamsSchema` (kế hoạch Phần 2 có thêm, cùng tên, cho `/eligibility`) | Task 6 bước 3 thêm schema đó (đoạn "nếu chưa có") |
+| `need` / `have` không phải chuỗi hoặc `null`, hoặc đổi định dạng (`3.2/4`, `7.0`) | `recommend.service.#checkText`, test `checks` của Task 5 |
 | `constants/eligibility.js` import từ `constants/recommendChecks.js` | không được xảy ra; nếu có thì báo người dùng |
 
 Ghi mọi chỗ đã sửa vào mô tả commit của task tương ứng.
@@ -389,6 +400,7 @@ export { getRankUrl, getRankKey, getRankTimeoutMs, isRankEnabled };
 `backend/src/validations/rank.validation.js`:
 ```js
 import { z } from 'zod';
+
 import { RANK_API_VERSION, RANK_REASON_KINDS, RANK_MAX_REASONS, RANK_SKIP_CODES } from '~/constants/rank.js';
 
 // Response của ai/ (mẫu: contracts/rank/rankResponse.json, similarResponse.json).
@@ -563,6 +575,23 @@ test('rank: experience / bio qua removeContactInfo và cắt còn 1.000 ký tự
   assert.equal(call.body.items[0].text.length, 2000);
 });
 
+test('rank: chứng chỉ gửi đi theo tên loại của xét điều kiện; bỏ chứng chỉ chỉ có mức và điểm không quy đổi được', async t => {
+  useRank(t);
+  fake.reset();
+  const certificates = [
+    { type: 'IELTS Academic', score: 7.5 },
+    { type: 'TOEFL iBT', score: 5 },
+    { type: 'TOEIC', score: 800 },
+    { type: 'PTE Academic', score: 65 },
+    { type: 'CEFR', level: 'B2' },
+  ];
+  await rankClient.rank({ ...PROFILE_ROW, certificates }, [CHEVENING], 20);
+
+  const [call] = rankCalls();
+  const expected = [{ type: 'ielts', score: 7.5 }, { type: 'toeic', score: 800 }, { type: 'pte academic', score: 65 }];
+  assert.deepEqual(call.body.profile.certificates, expected);
+});
+
 test('chia lô 200 rồi gộp theo score giảm dần (bằng điểm thì theo id), cắt theo limit', async t => {
   useRank(t);
   fake.reset('echo');
@@ -639,8 +668,9 @@ Kỳ vọng: FAIL, `ERR_MODULE_NOT_FOUND` cho `src/services/rankClient.js`.
 `backend/src/services/rankClient.js`:
 ```js
 import { createHash, randomUUID } from 'node:crypto';
+
 import removeContactInfo from '~/utils/removeContactInfo.js';
-import { toGpa4 } from '~/utils/eligibility.js';
+import { toGpa4, toIelts, certificateKey } from '~/utils/eligibility.js';
 import { getRankUrl, getRankKey, getRankTimeoutMs, isRankEnabled } from '~/configs/rank.config.js';
 import { rankResponseSchema, similarResponseSchema } from '~/validations/rank.validation.js';
 import { RECOMMEND_ANY_DEGREE } from '~/constants/recommend.js';
@@ -657,11 +687,13 @@ class RankClient {
   /** Xếp hạng học bổng cho một hồ sơ (bản ghi thô). Trả { model, results, skipped } hoặc null. */
   async rank(profile, scholarships, limit) {
     if (!isRankEnabled()) return null;
+
     const rankProfile = this.#toProfile(profile);
     const items = scholarships.map(row => this.#toItem(row));
     const toBody = batch => ({ profile: rankProfile, items: batch, options: { limit, explain: true } });
     const pages = await this.#postInBatches(RANK_PATH.RANK, items, toBody, rankResponseSchema);
     if (!pages) return null;
+
     const results = this.#mergeByScore(pages.flatMap(page => page.results), limit);
     const skipped = pages.flatMap(page => page.skipped);
     return { model: pages[0]?.model ?? null, results, skipped };
@@ -670,15 +702,18 @@ class RankClient {
   /** Học bổng gần với `scholarship` trong `candidates`. Trả { model, results } hoặc null. */
   async similar(scholarship, candidates, limit) {
     if (!isRankEnabled()) return null;
+
     const item = this.#toSimilarItem(scholarship);
     const pool = candidates.map(row => this.#toSimilarItem(row));
     const toBody = batch => ({ item, candidates: batch, options: { limit } });
     const pages = await this.#postInBatches(RANK_PATH.SIMILAR, pool, toBody, similarResponseSchema);
     if (!pages) return null;
+
     const results = this.#mergeByScore(pages.flatMap(page => page.results), limit);
     return { model: pages[0]?.model ?? null, results };
   }
 
+  // profiles.gpa đã lưu theo thang 4 (profile.service quy đổi trước khi lưu, R33) nên toGpa4 không cần thang
   #toProfile(profile) {
     return {
       current: { degree: this.#lower(profile.current_degree), field: profile.major ?? null },
@@ -688,7 +723,7 @@ class RankClient {
         country: profile.target_country ?? null,
         intake: profile.target_intake ?? null,
       },
-      gpa4: toGpa4(profile.gpa, profile.gpa_scale),
+      gpa4: toGpa4(profile.gpa),
       nationality: profile.nationality ?? null,
       birthYear: profile.birth_year ?? null,
       certificates: this.#toCertificates(profile.certificates),
@@ -710,8 +745,22 @@ class RankClient {
 
   // Hợp đồng chỉ nhận chứng chỉ có điểm, loại viết thường (ielts, toefl…). Chứng chỉ chỉ có mức (CEFR B1) bị bỏ
   #toCertificates(certificates) {
-    const scored = (certificates || []).filter(certificate => typeof certificate.score === 'number');
-    return scored.map(certificate => ({ type: certificate.type.toLowerCase(), score: certificate.score }));
+    const list = Array.isArray(certificates) ? certificates : [];
+    const sendable = list.filter(certificate => this.#isSendable(certificate));
+    return sendable.map(certificate => this.#toCertificate(certificate));
+  }
+
+  // IELTS / TOEFL / TOEIC chỉ gửi khi toIelts quy đổi được: điểm ngoài thang hay TOEFL ≤ 6 (chưa rõ thang) thì AI dễ đọc nhầm
+  #isSendable({ type, score }) {
+    if (typeof score !== 'number') return false;
+    const key = certificateKey(type);
+    return key === null || toIelts(type, score) !== null;
+  }
+
+  // "IELTS Academic", "TOEFL iBT" → ielts, toefl (cùng tên loại với xét điều kiện); loại khác chỉ viết thường
+  #toCertificate({ type, score }) {
+    const key = certificateKey(type);
+    return { type: key ?? String(type).toLowerCase(), score };
   }
 
   // Không gửi description: dài, lẫn rác cào, rủi ro prompt injection
@@ -766,11 +815,13 @@ class RankClient {
     const batches = this.#chunk(pool);
     const calls = batches.map(batch => this.#post(path, toBody(batch), schema, requestId));
     const responses = await Promise.all(calls);
+
     const failed = responses.find(response => !response.ok);
     if (failed) {
       this.#reportFailure(path, failed.reason, requestId);
       return null;
     }
+
     return responses.map(response => response.data);
   }
 
@@ -779,12 +830,15 @@ class RankClient {
     const headers = { 'content-type': 'application/json', 'x-internal-key': getRankKey(), 'x-request-id': requestId };
     const signal = AbortSignal.timeout(getRankTimeoutMs());
     const init = { method: 'POST', headers, body: JSON.stringify(body), signal };
+
     try {
       const response = await fetch(`${getRankUrl()}${path}`, init);
       if (!response.ok) return { ok: false, reason: `${RANK_FAIL_REASON.HTTP}_${response.status}` };
+
       const json = await response.json();
       const parsed = schema.safeParse(json);
       if (!parsed.success) return { ok: false, reason: RANK_FAIL_REASON.INVALID_RESPONSE };
+
       return { ok: true, data: parsed.data };
     } catch (error) {
       return { ok: false, reason: this.#errorReason(error) };
@@ -814,12 +868,12 @@ class RankClient {
 export default new RankClient();
 ```
 
-`toGpa4` lấy từ `utils/eligibility.js` của Phần 2 (nơi quy đổi duy nhất, thiết kế 4.1), không dùng `utils/gpa.js` cũ (trả `undefined`).
+`toGpa4`, `toIelts`, `certificateKey` lấy từ `utils/eligibility.js` của Phần 2 (nơi quy đổi duy nhất, thiết kế 4.1). `profiles.gpa` đã lưu theo thang 4 nên `toGpa4(profile.gpa)` không truyền thang (cùng cách `eligibility.service.#gpa`). File dài 199 dòng: thêm gì nữa thì tách `#toProfile` / chứng chỉ ra file riêng trước.
 
 - [ ] **Bước 4: Chạy, kỳ vọng PASS**
 
 Run: lệnh ở Bước 2, rồi `npm run lint`.
-Kỳ vọng: `11 passed`; lint `0 errors` (có thêm 1 cảnh báo `no-console` ở `console.warn`, giống các service khác).
+Kỳ vọng: `12 passed`; lint `0 errors` (có thêm 1 cảnh báo `no-console` ở `console.warn`, giống các service khác; tổng cảnh báo 45 → 46).
 
 - [ ] **Bước 5: Thử với dịch vụ `ai/` thật (mock), rồi tắt**
 
@@ -970,6 +1024,7 @@ import assert from 'node:assert/strict';
 
 import { mockSupabase, srcUrl } from './helpers/mockService.js';
 import { ELIGIBILITY_PROFILE_COLUMNS, ELIGIBILITY_SCHOLARSHIP_COLUMNS } from '~/constants/eligibility.js';
+import { openDeadlineSql } from '~/utils/deadline.js';
 
 const sqlCalls = [];
 mock.module(srcUrl('configs/database.config.js'), {
@@ -1015,11 +1070,13 @@ test('findCandidates: SELECT đủ cột eligibility.service cần, và cột d�
   assert.doesNotMatch(sql, /SELECT \*/i);
 });
 
-test('findSimilarCandidates: chỉ học bổng đang mở, chưa quá hạn; không SELECT *', async () => {
+test('findSimilarCandidates: học bổng đang mở, còn hạn theo ngày VN (luật chung utils/deadline.js); hạn dạng YYYY-MM-DD; không SELECT *', async () => {
   await recommendModel.findSimilarCandidates();
   const sql = sqlCalls.at(-1);
   assert.match(sql, /is_active = true/);
-  assert.match(sql, /deadline IS NULL OR deadline >= now\(\)/);
+  assert.ok(sql.includes(openDeadlineSql('scholarships.deadline')), 'lọc hạn bằng openDeadlineSql');
+  assert.doesNotMatch(sql, />= now\(\)/, 'so với now() ẩn học bổng từ 07:00 ngày hạn');
+  assert.match(sql, /to_char\(deadline, 'YYYY-MM-DD'\) AS deadline/);
   assert.doesNotMatch(sql, /SELECT \*/i);
 });
 
@@ -1042,13 +1099,13 @@ Kỳ vọng: test 2 FAIL (`recommendModel.findSimilarCandidates is not a functio
 
 `backend/src/models/recommend.model.js`: thêm trước JSDoc `/** Bước 3: bản ghi hiển thị cho top N, một lần theo danh sách id. */`:
 ```js
-  /** Học bổng tương tự: mọi học bổng còn mở, chỉ cột để dựng text gửi AI và cột của luật dự phòng. */
+  /** Học bổng tương tự: mọi học bổng còn mở, chỉ cột dựng text gửi AI và cột của luật dự phòng. Hạn nộp dạng 'YYYY-MM-DD' như findCandidates. */
   async findSimilarCandidates() {
     const sql = `
-      SELECT id, title, summary, field_of_study, country, degree, deadline
+      SELECT id, title, summary, field_of_study, country, degree, to_char(deadline, 'YYYY-MM-DD') AS deadline
       FROM scholarships
-      WHERE is_active = true AND (deadline IS NULL OR deadline >= now())
-      ORDER BY relevance_score DESC, deadline ASC NULLS LAST
+      WHERE is_active = true AND ${openDeadlineSql('scholarships.deadline')}
+      ORDER BY relevance_score DESC, scholarships.deadline ASC NULLS LAST
     `;
     const { rows } = await database.query(sql);
     return rows;
@@ -1224,7 +1281,7 @@ test('nhánh AI: giữ thứ tự, điểm, lý do của AI; meta.source = ai k�
 test('lọc: học bổng có tiêu chí fail không được gửi cho AI; unknown vẫn gửi', async () => {
   const checksOf = {
     failed: [...ALL_PASS.slice(1), { criterion: 'degree', status: 'fail', need: 'PhD', have: 'Master' }],
-    unsure: [...ALL_PASS.slice(0, 2), { criterion: 'ielts', status: 'unknown', need: null, have: '7' }],
+    unsure: [...ALL_PASS.slice(0, 2), { criterion: 'ielts', status: 'unknown', need: null, have: '7.0' }],
   };
   const ranking = { model: 'mock-1', results: [{ id: 'unsure', score: 0.5, reasons: [] }], skipped: [] };
   const calls = setup({ candidates: [candidate('failed'), candidate('unsure')], checksOf, ranking });
@@ -1276,11 +1333,11 @@ test('nhánh dự phòng: bỏ học bổng có tiêu chí fail, giữ unknown',
 test('checks: tối đa 1 dòng, ưu tiên tiêu chí hồ sơ còn thiếu; không có unknown thì mảng rỗng', async () => {
   const checksOf = {
     many: [
-      { criterion: 'degree', status: 'unknown', need: 'Master', have: 'Master' },
-      { criterion: 'ielts', status: 'unknown', need: null, have: '7' },
-      { criterion: 'gpa', status: 'unknown', need: '3.2', have: null },
+      { criterion: 'degree', status: 'unknown', need: 'Thạc sĩ (chưa chắc, xem bài gốc)', have: 'Thạc sĩ' },
+      { criterion: 'ielts', status: 'unknown', need: null, have: '7.0' },
+      { criterion: 'gpa', status: 'unknown', need: '3.2/4', have: null },
     ],
-    unstated: [{ criterion: 'ielts', status: 'unknown', need: null, have: '7' }],
+    unstated: [{ criterion: 'ielts', status: 'unknown', need: null, have: '7.0' }],
     unsure: [{ criterion: 'degree', status: 'unknown', need: 'Tiến sĩ (chưa chắc, xem bài gốc)', have: 'Thạc sĩ' }],
   };
   const results = ['many', 'unstated', 'unsure', 'clean'].map(id => ({ id, score: 0.5, reasons: [] }));
@@ -1289,7 +1346,7 @@ test('checks: tối đa 1 dòng, ưu tiên tiêu chí hồ sơ còn thiếu; kh�
   const { items } = await recommendService.recommend('u1', 10);
   const checks = Object.fromEntries(items.map(item => [item.scholarship.id, item.checks]));
 
-  assert.deepEqual(checks.many, ['Hồ sơ chưa có GPA để đối chiếu (cần: 3.2)']);
+  assert.deepEqual(checks.many, ['Hồ sơ chưa có GPA để đối chiếu (cần: 3.2/4)']);
   assert.deepEqual(checks.unstated, ['Chưa rõ yêu cầu IELTS, hãy xem bài gốc']);
   assert.deepEqual(checks.unsure, ['Chưa chắc bạn đạt yêu cầu bậc học, hãy xem bài gốc']);
   assert.deepEqual(checks.clean, []);
@@ -1323,7 +1380,7 @@ test('chưa có hồ sơ → PROFILE_REQUIRED; hồ sơ đủ dưới 30% → PR
 });
 
 test('recommendLegacy: dạng cũ cho trang hiện tại (match_score, reasons chuỗi + dòng kiểm tra, profile_gaps)', async () => {
-  const checksOf = { a: [{ criterion: 'ielts', status: 'unknown', need: null, have: '7' }] };
+  const checksOf = { a: [{ criterion: 'ielts', status: 'unknown', need: null, have: '7.0' }] };
   const ranking = { model: 'mock-1', results: [{ id: 'a', score: 0.7, reasons: [{ kind: 'field', text: 'Hướng AI gần' }] }], skipped: [] };
   setup({ profile: { ...PROFILE, english_level: null }, candidates: [candidate('a')], checksOf, ranking });
   const [item] = await recommendService.recommendLegacy('u1', 10);
@@ -1448,6 +1505,7 @@ class RecommendService {
     const missingSupporting = RECOMMEND_SUPPORTING_PROFILE_FIELDS.filter(field => !profile[field]);
     const coreShare = 1 - missingCore.length / RECOMMEND_CORE_PROFILE_FIELDS.length;
     const supportingShare = 1 - missingSupporting.length / RECOMMEND_SUPPORTING_PROFILE_FIELDS.length;
+
     const coreScore = coreShare * RECOMMEND_READINESS_WEIGHTS.core;
     const supportingScore = supportingShare * RECOMMEND_READINESS_WEIGHTS.supporting;
     return { completeness: coreScore + supportingScore, missing: missingCore };
@@ -1474,11 +1532,13 @@ class RecommendService {
     const scholarships = eligible.map(entry => entry.scholarship);
     const ranking = await rankClient.rank(profile, scholarships, topN);
     if (!ranking) return null;
+
     // Mục AI bỏ qua (skipped) xếp cuối, điểm 0, không lý do (docs/rankContract.md)
     const skipped = ranking.skipped.map(item => ({ id: item.id, score: 0 }));
     const sentIds = new Set(scholarships.map(row => row.id));
     const known = [...ranking.results, ...skipped].filter(item => sentIds.has(item.id));
     const ranked = known.slice(0, topN);
+
     const withReasons = ranked.map(item => ({ id: item.id, score: item.score, reasons: item.reasons ?? [] }));
     return { source: RECOMMEND_SOURCE.AI, model: ranking.model, ranked: withReasons };
   }
@@ -1490,6 +1550,7 @@ class RecommendService {
     const semanticScore = semantic.score * RECOMMEND_SCORE_WEIGHTS.semantic;
     const weighted = ruleScore + semanticScore;
     const score = Number(Math.min(1, weighted).toFixed(RECOMMEND_SCORE_DECIMALS));
+
     const reasons = semantic.reason ? [...rule.reasons, semantic.reason] : rule.reasons;
     return { id: scholarship.id, score, reasons };
   }
@@ -1500,6 +1561,7 @@ class RecommendService {
     const scored = eligible.map(entry => this.#ruleScore(normalized, entry.scholarship));
     const relevant = scored.filter(item => item.score > RECOMMEND_MIN_MATCH_SCORE);
     const ranked = relevant.sort((a, b) => b.score - a.score).slice(0, topN);
+
     return { source: RECOMMEND_SOURCE.RULES, model: null, ranked };
   }
 
@@ -1519,6 +1581,7 @@ class RecommendService {
 
   #checkText(check) {
     const label = RECOMMEND_CHECK_LABELS[check.criterion];
+
     if (!check.need) return RECOMMEND_CHECK_TEXT.unstated(label);
     if (!check.have) return RECOMMEND_CHECK_TEXT.missingProfile(label, check.need);
     return RECOMMEND_CHECK_TEXT.unsure(label);
@@ -1537,6 +1600,7 @@ class RecommendService {
     const details = await recommendModel.findByIds(ids);
     const byId = new Map(details.map(row => [row.id, row]));
     const shown = ranking.ranked.filter(item => byId.has(item.id));
+
     return shown.map(item => ({
       scholarship: byId.get(item.id),
       score: item.score,
@@ -1557,9 +1621,11 @@ class RecommendService {
     const eligible = this.#keepEligible(profile, candidates);
     const aiRanking = await this.#rankWithAi(profile, eligible, topN);
     const ranking = aiRanking ?? this.#rankWithRules(profile, eligible, topN);
+
     const checksById = new Map(eligible.map(entry => [entry.scholarship.id, entry.checks]));
     const items = await this.#attachDetails(ranking, checksById);
     const meta = { source: ranking.source, model: ranking.model, profileGaps: readiness.missing };
+
     return { items, meta };
   }
 
@@ -1569,6 +1635,7 @@ class RecommendService {
    */
   async recommendLegacy(userId, topN) {
     const { items, meta } = await this.recommend(userId, topN);
+
     return items.map(item => ({
       scholarship: item.scholarship,
       match_score: item.score,
@@ -1605,6 +1672,7 @@ export default new RecommendController();
 `backend/src/routes/recommend.routes.js` (thay toàn bộ):
 ```js
 import { Router } from 'express';
+
 import recommendController from '~/controllers/recommend.controller.js';
 import { auth } from '~/middlewares/auth.js';
 import validate from '~/middlewares/validate.js';
@@ -1728,22 +1796,24 @@ test('cache hết hạn: kết quả AI giữ 1 giờ, sau đó tính lại', as
   assert.equal(calls.candidates, 2, 'quá 1 giờ: đọc lại');
 });
 
-test('dự phòng (AI trả null): cùng quốc gia và cùng bậc hoặc ngành gần, hạn gần nhất trước, tối đa 6', async () => {
+test('dự phòng (AI trả null): cùng quốc gia (kể cả cách viết khác) và bậc hợp ("Any") hoặc ngành gần, hạn gần nhất trước, tối đa 6', async () => {
   const target = freshTarget({ country: 'Japan', degree: 'Master', field_of_study: 'Computer Science' });
   const candidates = [
     target,
-    row(1, { deadline: new Date('2027-05-01') }),
-    row(2, { deadline: new Date('2027-01-01') }),
+    row(1, { deadline: '2027-05-01' }),
+    row(2, { deadline: '2027-01-01' }),
     row(3, { country: 'Korea' }),
-    row(4, { degree: 'PhD', field_of_study: 'Artificial Intelligence', deadline: new Date('2027-03-01') }),
+    row(4, { degree: 'PhD', field_of_study: 'Artificial Intelligence', deadline: '2027-03-01' }),
     row(5, { degree: 'PhD', field_of_study: 'Nursing' }),
     row(6, { deadline: null }),
-    ...[7, 8, 9, 10].map(n => row(n, { deadline: new Date(`2028-0${n - 6}-01`) })),
+    ...[7, 8, 9, 10].map(n => row(n, { deadline: `2028-0${n - 6}-01` })),
+    row(11, { country: 'Nhật Bản', deadline: '2026-12-20' }),
+    row(12, { degree: 'Any', field_of_study: 'Nursing', deadline: '2027-02-01' }),
   ];
   setup({ candidates, similar: null });
   const result = await similarService.getSimilar(target.id);
 
-  assert.deepEqual(result.items.map(item => item.id), [uuid(2), uuid(4), uuid(1), uuid(7), uuid(8), uuid(9)]);
+  assert.deepEqual(result.items.map(item => item.id), [uuid(11), uuid(2), uuid(12), uuid(4), uuid(1), uuid(7)]);
   assert.deepEqual(result.meta, { source: 'rules', model: null });
 });
 
@@ -1815,8 +1885,9 @@ export { SIMILAR_LIMIT, SIMILAR_CACHE_TTL_MS, SIMILAR_FALLBACK_CACHE_TTL_MS, SIM
 ```js
 import { AppError, scholarship as scholarshipErrors } from '~/constants/errors.js';
 import recommendModel from '~/models/recommend.model.js';
-import recommendMatchService from '~/services/recommendMatch.service.js';
 import rankClient from '~/services/rankClient.js';
+import { degreeSatisfies, isSameCountry } from '~/utils/scholarshipVocabulary.js';
+import { textSimilarity } from '~/utils/textSimilarity.js';
 import { RECOMMEND_SOURCE } from '~/constants/recommend.js';
 import {
   SIMILAR_LIMIT,
@@ -1837,6 +1908,7 @@ class SimilarService {
     const entry = this.#cache.get(id);
     if (!entry) return null;
     if (entry.expiresAt > Date.now()) return entry.value;
+
     this.#cache.delete(id);
     return null;
   }
@@ -1848,6 +1920,7 @@ class SimilarService {
     this.#cache.delete(id);
     this.#cache.set(id, { value, expiresAt: Date.now() + ttl });
     if (this.#cache.size <= SIMILAR_CACHE_MAX_ENTRIES) return;
+
     const oldestId = this.#cache.keys().next().value;
     this.#cache.delete(oldestId);
   }
@@ -1856,33 +1929,35 @@ class SimilarService {
   async #rankWithAi(target, others) {
     const similar = await rankClient.similar(target, others, SIMILAR_LIMIT);
     if (!similar) return null;
+
     const allowed = new Set(others.map(row => row.id));
     const ids = similar.results.map(result => result.id);
     return { source: RECOMMEND_SOURCE.AI, model: similar.model, ids: ids.filter(id => allowed.has(id)) };
   }
 
-  #sameText(left, right) {
-    if (!left || !right) return false;
-    return String(left).toLowerCase() === String(right).toLowerCase();
-  }
-
-  // Cùng quốc gia, và cùng bậc học hoặc ngành gần
+  // Cùng quốc gia (qua bảng từ vựng chung), và bậc hợp nhau (luật 'Any' chung) hoặc ngành gần
   #isRuleMatch(target, row) {
-    if (!this.#sameText(target.country, row.country)) return false;
-    if (this.#sameText(target.degree, row.degree)) return true;
-    const fieldScore = recommendMatchService.similarity(target.field_of_study, row.field_of_study);
+    if (!target.country || !row.country) return false;
+    if (!isSameCountry(row.country, target.country)) return false;
+    if (degreeSatisfies(row.degree, target.degree)) return true;
+
+    const fieldScore = textSimilarity(target.field_of_study, row.field_of_study);
     return fieldScore >= SIMILAR_FIELD_MIN_SIMILARITY;
   }
 
-  // Hạn nộp NULL (chưa rõ) xếp cuối
-  #deadlineTime(row) {
-    return row.deadline ? new Date(row.deadline).getTime() : Infinity;
+  // Hạn nộp 'YYYY-MM-DD' (findSimilarCandidates) so được như chuỗi; NULL (chưa rõ) xếp cuối
+  #byDeadline(a, b) {
+    if (a.deadline === b.deadline) return 0;
+    if (!a.deadline) return 1;
+    if (!b.deadline) return -1;
+    return a.deadline < b.deadline ? -1 : 1;
   }
 
   #rankWithRules(target, others) {
     const matched = others.filter(row => this.#isRuleMatch(target, row));
-    const byDeadline = matched.sort((a, b) => this.#deadlineTime(a) - this.#deadlineTime(b));
+    const byDeadline = matched.sort((a, b) => this.#byDeadline(a, b));
     const ids = byDeadline.slice(0, SIMILAR_LIMIT).map(row => row.id);
+
     return { source: RECOMMEND_SOURCE.RULES, model: null, ids };
   }
 
@@ -1892,6 +1967,7 @@ class SimilarService {
     const byId = new Map(details.map(row => [row.id, row]));
     const shownIds = ranking.ids.filter(id => byId.has(id));
     const items = shownIds.map(id => byId.get(id));
+
     return { items, meta: { source: ranking.source, model: ranking.model } };
   }
 
@@ -1903,10 +1979,12 @@ class SimilarService {
     const candidates = await recommendModel.findSimilarCandidates();
     const target = candidates.find(row => row.id === id);
     if (!target) throw new AppError(scholarshipErrors.NOT_FOUND);
+
     const others = candidates.filter(row => row.id !== id);
     const aiRanking = await this.#rankWithAi(target, others);
     const ranking = aiRanking ?? this.#rankWithRules(target, others);
     const result = await this.#attachDetails(ranking);
+
     this.#writeCache(id, result);
     return result;
   }
@@ -1996,6 +2074,8 @@ Trong `export { … }` thêm `AI_SOURCE,` và `AI_MODEL,` ngay sau `DOCUMENT_TYP
 - [ ] **Bước 2: Thay toàn bộ `recommend.paths.js`**
 
 ```js
+import { RANK_REASON_KINDS } from '~/constants/rank.js';
+import { RECOMMEND_LEVEL } from '~/constants/recommend.js';
 import {
   AI_MODEL,
   AI_SOURCE,
@@ -2007,8 +2087,6 @@ import {
   queryParam,
   ref,
 } from './shared.js';
-import { RANK_REASON_KINDS } from '~/constants/rank.js';
-import { RECOMMEND_LEVEL } from '~/constants/recommend.js';
 
 const STRING_LIST = { type: 'array', items: { type: 'string' } };
 
