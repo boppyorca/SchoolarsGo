@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from chatbot.mcp.inputs import MAX_LIMIT
 from chatbot.mcp.places import UNKNOWN_PLACE, read_place
 from tests.test_mcp_tools import milestone, row, search
 
@@ -27,16 +28,29 @@ def test_undated_rows_are_counted_but_not_listed():
     found = search(*UNDATED, DATED, limit=1, place=GERMANY, days=RANGE)
     assert (found["total"], [item["id"] for item in found["items"]]) == (1, ["dated"])
     assert reminders(found) == [
-        "Còn 3 bản ghi đúng nước, 1 bản chỉ ghi khu vực hoặc quốc tế khớp các điều kiện khác nhưng chưa rõ "
-        "hạn nên không nằm trong danh sách này: gọi lại không kèm deadlineFrom, deadlineTo để xem. Khi đó "
-        "bản có hạn xếp trước, chưa thấy thì lọc thêm nước hoặc bậc."
+        "Còn 3 bản ghi đúng nước, 1 bản chỉ ghi khu vực hoặc quốc tế không nằm trong danh sách này vì "
+        "chưa rõ hạn. Chúng không trái điều kiện nào khác, nhưng có thể không ghi bậc hoặc điểm tối thiểu: "
+        "đừng nói là đủ điều kiện. Muốn xem thì gọi lại với limit = 10, không kèm deadlineFrom, deadlineTo. "
+        "Bản có hạn xếp trước nên có thể không thấy đủ: chỉ gọi thêm khi còn thu hẹp được (thêm nước, rồi "
+        "thêm bậc), không thì nói thẳng với người dùng là còn bản công cụ chưa hiện được."
     ]
 
 
 def test_without_country_the_reminder_has_one_number():
     (note,) = reminders(search(*UNDATED, DATED, days=RANGE))
-    assert note.startswith("Còn 4 học bổng khớp các điều kiện khác nhưng chưa rõ hạn")
+    assert note.startswith("Còn 4 học bổng không nằm trong danh sách này vì chưa rõ hạn. ")
     assert "đúng nước" not in note
+
+
+def test_reminder_says_a_new_call_may_not_show_them():
+    dated = [row(f"dated{n}", deadlines=[milestone("2027-03-01")]) for n in range(MAX_LIMIT)]
+    (note,) = reminders(search(*dated, UNDATED[0], place=GERMANY, days=RANGE))
+    # Gọi lại đúng như lời dặn mà vẫn không thấy, vì bản có hạn đã chiếm hết lượt
+    again = search(*dated, UNDATED[0], limit=MAX_LIMIT, place=GERMANY)
+    assert again["total"] == MAX_LIMIT + 1
+    assert {item["state"] for item in again["items"]} == {"open"}
+    assert f"gọi lại với limit = {MAX_LIMIT}" in note and "có thể không thấy đủ" in note
+    assert "nói thẳng với người dùng là còn bản công cụ chưa hiện được" in note
 
 
 def test_reminder_is_kept_when_the_list_is_empty():

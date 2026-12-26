@@ -10,6 +10,8 @@ from chatbot.mcp.eligibility import to_gpa4
 
 MAX_TEXT_CHARS = 200
 MAX_CERTIFICATES = 5
+# Số học bổng nhiều nhất của một lượt gọi; câu ghi chú trong kết quả cũng đọc từ đây
+MAX_LIMIT = 10
 SHOWN_ERRORS = 3
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -31,7 +33,7 @@ Gpa = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 GpaScale = Annotated[Literal[4, 5, 10, 100], Field(description="Thang của gpa, mặc định 4")]
 Ielts = Annotated[float, Field(ge=0, le=9, allow_inf_nan=False)]
 Day = Annotated[date | None, BeforeValidator(_iso_day)]
-Limit = Annotated[int, Field(ge=1, le=10, description="Số học bổng trả về, mặc định 5")]
+Limit = Annotated[int, Field(ge=1, le=MAX_LIMIT, description="Số học bổng trả về, mặc định 5")]
 
 
 class Certificate(BaseModel):

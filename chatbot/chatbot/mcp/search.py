@@ -13,6 +13,7 @@ from chatbot.mcp.cards import (
     to_card,
 )
 from chatbot.mcp.eligibility import ANY_DEGREE, positive_or_none
+from chatbot.mcp.inputs import MAX_LIMIT
 from chatbot.mcp.milestones import READ_SCOPES
 from chatbot.mcp.places import UNKNOWN_PLACE, CountryMatch, Place, UnknownPlace, check_place
 from chatbot.mcp.store import Store
@@ -113,11 +114,14 @@ def _undated_note(undated: list[Found], filters: Filters) -> str:
         if filters.place
         else f"{len(undated)} học bổng"
     )
-    # Đừng hứa gọi lại là thấy hết: bản chưa rõ hạn xếp sau mà mỗi lượt chỉ hiện tối đa 10 bản
+    # Phải có điểm dừng: bản có hạn xếp trước nên có câu đã lọc cả nước lẫn bậc mà gọi lại vẫn không thấy bản
+    # nào, Claude cứ gọi tiếp hơn chục lượt hoặc kết luận là không có
     return (
-        f"Còn {counted} khớp các điều kiện khác nhưng chưa rõ hạn nên không nằm trong danh sách này: gọi "
-        "lại không kèm deadlineFrom, deadlineTo để xem. Khi đó bản có hạn xếp trước, chưa thấy thì lọc "
-        "thêm nước hoặc bậc."
+        f"Còn {counted} không nằm trong danh sách này vì chưa rõ hạn. Chúng không trái điều kiện nào khác, "
+        "nhưng có thể không ghi bậc hoặc điểm tối thiểu: đừng nói là đủ điều kiện. Muốn xem thì gọi lại với "
+        f"limit = {MAX_LIMIT}, không kèm deadlineFrom, deadlineTo. Bản có hạn xếp trước nên có thể không "
+        "thấy đủ: chỉ gọi thêm khi còn thu hẹp được (thêm nước, rồi thêm bậc), không thì nói thẳng với "
+        "người dùng là còn bản công cụ chưa hiện được."
     )
 
 
@@ -127,7 +131,9 @@ def _notes(found: list[Found], shown: list[Found], undated: list[Found], filters
         return ["Không có học bổng còn mở nào khớp mọi điều kiện. Thử bỏ bớt một điều kiện.", *reminder]
     notes = []
     if len(found) > len(shown):
-        notes.append(f"Hiện {len(shown)} trên {len(found)} học bổng. Tăng limit (tối đa 10) hoặc lọc thêm.")
+        notes.append(
+            f"Hiện {len(shown)} trên {len(found)} học bổng. Tăng limit (tối đa {MAX_LIMIT}) hoặc lọc thêm."
+        )
     if filters.place:
         notes.append(country_note([each.match for each in found]))
     notes += reminder
