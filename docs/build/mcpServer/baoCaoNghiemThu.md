@@ -2,11 +2,12 @@
 
 Ngày 26/12/2026 · nhánh `feat/mcpServer`, gốc `595dfdcb`, chưa push, chưa mở PR. Spec: `spec.md` cùng thư mục. Test nghiệm thu do Tester viết ở commit `53dac1f7`, không đổi từ đó.
 
-> Báo cáo này ghi lại lần nghiệm thu trên nhánh `feat/mcpServer` (commit `c79841b9`). Sau đó nhánh được gom với các nhánh chatbot khác và gộp code mới của nhóm: `backend/` và `frontend/` nay là `ScholarGo-api/` và `ScholarGo-ui/`, và test nghiệm thu được cập nhật đường dẫn (mốc mới `b8b3c553`). Mã commit, tên thư mục và số test bên dưới là của thời điểm nghiệm thu.
+> Báo cáo này ghi lại lần nghiệm thu trên nhánh `feat/mcpServer` (commit `c79841b9`). Sau đó nhánh được gom với các nhánh chatbot khác và gộp code mới của nhóm: `backend/` và `frontend/` nay là `ScholarGo-api/` và `ScholarGo-ui/`, và test nghiệm thu được cập nhật đường dẫn (mốc mới `b8b3c553`). Mã commit, tên thư mục và số test bên dưới là của thời điểm nghiệm thu. Riêng vòng sửa 6 (mục 7) làm sau khi MCP server đã vào `dev`, trên nhánh `fix/mcpDeadlineNote`.
 
 ## Kết quả
 
 - 26/26 tiêu chí đạt, sau 5 vòng sửa. Hai việc chưa ai thử vì cần tài khoản của chủ dự án: thêm URL vào giao diện Claude (thuộc AC-18) và mở Claude Desktop (thuộc AC-26).
+- Sau nghiệm thu, lần thử bằng Claude thật dẫn tới vòng sửa 6 với một tiêu chí mới, AC-27 (dòng nhắc bản chưa rõ hạn khi tìm theo khoảng hạn): đạt, nâng tổng số lên 27/27. Chi tiết ở mục 7.
 - Review toàn bộ diff tìm ra 1 lỗi blocking mà test không bắt được (thẻ báo còn hạn cho bậc học đã hết hạn). Lỗi đã sửa ở vòng 5; lượt đọc lại không còn lỗi blocking.
 - Cách xếp hạng mặc định là `tfidf`. `embed` không đạt quy tắc ở spec 4.6.
 
@@ -17,6 +18,7 @@ Ngày 26/12/2026 · nhánh `feat/mcpServer`, gốc `595dfdcb`, chưa push, chưa
 | 3 | Tên viết tắt ngắn ("SI", "nus") và tên kèm nước gõ không dấu không tìm thấy |
 | 4 | Chữ chỉ bậc học thu cả nhóm thành một bản ("học bổng thạc sĩ DAAD"); chữ chung gõ không dấu không tìm thấy |
 | 5 | Sau review: thẻ báo còn hạn cho bậc đã hết hạn; chữ viết tắt chỉ trùng chữ cái đầu; bậc trong tên khác bậc của học bổng; dòng dữ liệu hỏng; lọc liên hệ trong tên |
+| 6 | Sau khi thử bằng Claude thật: tìm theo khoảng hạn bỏ bản chưa rõ hạn mà không nhắc. Nay ghi chú nêu số bản đó, cách xem và khi nào nên dừng |
 
 ## 1. Tiêu chí và bằng chứng
 
@@ -50,6 +52,7 @@ Ngày 26/12/2026 · nhánh `feat/mcpServer`, gốc `595dfdcb`, chưa push, chưa
 | AC-24 | đạt | Test chèn lệnh ở tiêu đề, tóm tắt, điều kiện, ghi chú hạn; `dataNotice` có mặt ở cả ba công cụ |
 | AC-25 | đạt | `chatbot/`: ruff sạch, 2525 test đạt, 87 bỏ qua (test cũ cần `DATABASE_URL`); `ai/`: ruff sạch, 104 đạt; không đổi gì ngoài `chatbot/`, `ai/`, `docs/build/mcpServer/` |
 | AC-26 | đạt | README có ba cách nối, cách bật / tắt và đường đi của dữ liệu; lệnh stdio chạy được. Chưa thử: mở Claude Desktop |
+| AC-27 | đạt | Thêm ở vòng sửa 6, bằng chứng ở mục 7. Thật: thạc sĩ ở Đức, hạn tới 30/04/2027 ra 103 bản, ghi chú nêu 6 bản ghi đúng nước và 11 bản khu vực chưa rõ hạn; quét 140 tổ hợp lọc, số trong ghi chú đều khớp phép đếm đối chiếu |
 
 ## 2. precision@5
 
@@ -146,16 +149,24 @@ Không lỗi nào dưới đây chặn nghiệm thu. Mục có chữ "dữ liệ
 20. `id` chứa ký tự NUL báo "chưa đọc được dữ liệu" thay vì đầu vào sai; tìm theo tên với 200 ký tự cố ý mất tới 0,63 giây CPU.
 21. Test nghiệm thu tính "hôm nay" một lần lúc bắt đầu: lượt chạy đi qua 0 giờ thì một test đỏ giả.
 
+**Dòng nhắc bản chưa rõ hạn (vòng sửa 6)**
+
+22. Gọi lại không kèm khoảng hạn không phải lúc nào cũng thấy bản chưa rõ hạn (dữ liệu thật), vì bản có hạn xếp trước và mỗi lượt trả tối đa 10 bản. Số bản ghi đúng nước thấy được khi gọi lại với `limit = 10`: thạc sĩ ở Đức 6/6, ở Mỹ 3/3, ở Hàn 9/12, ở Nhật 5/28, ở Anh 0/13; mọi bậc ở Nhật 0/29, ở Anh 0/14; không hỏi nước 0/106. Dòng nhắc báo trước điều này và dặn Claude nói thẳng với người dùng. Muốn hết thì cần cách liệt kê riêng (mục 5, điểm 9).
+23. Bản còn mở có mốc hạn nằm ngoài khoảng được hỏi và còn một đợt chưa công bố ngày thì vắng mặt mà không được đếm, vì dòng nhắc chỉ đếm `state = "unknown"` (dữ liệu thật: Eiffel, mốc 06/01/2027; British Council Women in STEM, mốc 30/04/2027).
+24. `recommend.py` còn ghi cứng số 10 thay vì dùng `MAX_LIMIT` như `inputs.py` và `search.py`.
+
 ## 5. Điều cần chủ dự án quyết định
 
-1. **Thử trong Claude:** thêm URL vào Claude và mở Claude Desktop là hai việc chưa ai thử được.
-2. **Push và PR:** nhánh chưa push. Nhánh còn thiếu 2 commit sửa luật harness đã có trên `upstream/dev`, nên merge trước khi mở PR. `.claude/settings.json` đang có thay đổi chưa commit do cài plugin, không thuộc nhánh này.
+1. **Thử trong Claude:** thêm URL vào Claude và mở Claude Desktop là hai việc chưa ai thử được. Ngày 26/12 đã thử bằng Claude Code thật qua stdio và HTTP nội bộ (mục 7).
+2. **Push và PR:** nhánh chưa push. Nhánh còn thiếu 2 commit sửa luật harness đã có trên `upstream/dev`, nên merge trước khi mở PR. `.claude/settings.json` đang có thay đổi chưa commit do cài plugin, không thuộc nhánh này. Đã xong ngày 26/12: MCP server vào `dev` qua PR #117.
 3. **Dữ liệu rồi đo lại:** bổ sung tóm tắt và ngành cho học bổng, sau đó chụp lại và đo lại bốn cách xếp hạng (đã thống nhất làm sau). Các việc khác cho nhóm nằm ở `viecChoNhom.md`.
 4. **Nhãn precision@5:** nhãn do AI gán. Cần quyết có soát lại trước khi dùng số đo cho việc khác ngoài chọn mặc định hay không.
 5. **Luật backend (phương án 0):** đang cao nhất (0,66) nhưng quy tắc chỉ cho chọn giữa `embed` và `tfidf`. Đề nghị giữ `tfidf` và xét lại sau khi đo lại.
 6. **Role `mcp_reader`:** để nguyên quyền TEMP và giới hạn 5 kết nối, hay nâng giới hạn nếu muốn chạy nhiều bản cùng lúc.
 7. **Lỗi minor:** có mở việc sửa tiếp không. Đáng làm trước: mục 6 ("tiến sỹ"), mục 4 (bậc trong tên), mục 3 (ngày mở nhận đơn).
 8. **Phép kiểm hạn theo bậc của Tester:** ba script nằm ở thư mục tạm của phiên Tester, mất khi máy khởi động lại. Cần quyết có giữ lại để dò dữ liệu sau lần nạp tới hay không.
+9. **Xem riêng bản chưa rõ hạn:** có thêm cho `searchScholarships` một cách chỉ liệt kê bản chưa rõ hạn hay không. Hiện Claude nêu được số bản, nhưng với nước có nhiều bản có hạn (Anh, Nhật) thì không kể được tên (mục 4, điểm 22). Việc này đổi giao diện công cụ nên cần duyệt.
+10. **Push và PR cho vòng sửa 6:** nhánh `fix/mcpDeadlineNote` chưa push.
 
 ## 6. Kiểm tra cuối của Planner
 
@@ -166,3 +177,54 @@ Chạy trên code của commit `1dd1bc65`; các commit sau đó chỉ đổi tà
 - `git diff 53dac1f7 -- chatbot/tests/acceptance ai/tests/acceptance` trống; `contracts/`, `backend/`, `frontend/` không đổi so với `595dfdcb`.
 - Server thật qua stdio và HTTP cục bộ: cả ba công cụ trả lời; chỉ nghe 127.0.0.1; `/`, `/health`, `/docs`, `/v1/rank`, `/mcp/` trả 404; 33 thẻ đã xem đều có link nguồn, hạn và ngày cập nhật; log không có chữ người dùng nhập.
 - Quét 369 học bổng thật qua bước dựng thẻ với 4 lựa chọn bậc: 0 lỗi; 301 thẻ đang mở, 15 thẻ mang LƯU Ý về mốc hạn.
+
+## 7. Vòng sửa 6: dòng nhắc bản chưa rõ hạn (26/12/2026)
+
+Nhánh `fix/mcpDeadlineNote`, tách từ `dev` ở `7d3d92c9`; chưa push, chưa mở PR.
+
+**Vì sao.** Ngày 26/12 Tester thử MCP server bằng Claude Code thật: 8 câu hỏi, 35 lượt gọi công cụ, không lượt nào lỗi. Lần thử lộ ra một chỗ hở. Hỏi "khoa học máy tính, thạc sĩ ở Đức, hạn tới hết 4/2027" thì Claude gọi `searchScholarships` kèm khoảng hạn; bản chưa rõ hạn không có mốc hạn nên bị loại mà kết quả không nhắc gì, và Claude trả lời như thể ở Đức không còn học bổng nào khác. 106 trong 301 bản còn xem được đang chưa rõ hạn.
+
+**Sửa gì** (spec 4.3, 4.7, AC-27). Khi có `deadlineFrom` hoặc `deadlineTo`, `notes` có thêm một dòng nêu số bản chưa rõ hạn bị để ngoài danh sách (có hỏi nước thì tách bản ghi đúng nước và bản chỉ ghi khu vực), cách xem và khi nào nên dừng. `total`, `items` và thứ tự xếp không đổi; không lọc theo hạn thì không có dòng này. Với câu hỏi trên, dòng đó là:
+
+> Còn 6 bản ghi đúng nước, 11 bản chỉ ghi khu vực hoặc quốc tế không nằm trong danh sách này vì chưa rõ hạn. Chúng không trái điều kiện nào khác, nhưng có thể không ghi bậc hoặc điểm tối thiểu: đừng nói là đủ điều kiện. Muốn xem thì gọi lại với limit = 10, không kèm deadlineFrom, deadlineTo. Bản có hạn xếp trước nên có thể không thấy đủ: chỉ gọi thêm khi còn thu hẹp được (thêm nước, rồi thêm bậc), không thì nói thẳng với người dùng là còn bản công cụ chưa hiện được.
+
+| Commit | Vai | Nội dung |
+|---|---|---|
+| `2529af98` | Planner | Spec: mục 4.3, 4.7 và AC-27 |
+| `4ee7599a` | Tester | 7 test nghiệm thu, viết trước khi sửa code: 5 đỏ vì thiếu dòng nhắc, 2 test canh giữ xanh sẵn |
+| `f3fd5039` | Builder | Dòng nhắc và 12 test đơn vị |
+| `e38c5157` | Builder | Đổi câu nhắc sau review, hằng `MAX_LIMIT`, thêm 1 test đơn vị |
+
+Reviewer đọc diff của `f3fd5039`: không lỗi blocking, phần đếm đúng AC-27. Câu nhắc đầu có ba chỗ yếu, đã sửa ở `e38c5157`: không nhắc `limit` (mặc định 5 chỉ thấy 2 trong 6 bản của Đức), không nói khi nào nên dừng, và gọi các bản này là "khớp các điều kiện khác" trong khi phần lớn không ghi GPA hay IELTS tối thiểu.
+
+**Bằng chứng**
+
+- Test: AC-27 7/7; cả bộ nghiệm thu 298 đạt, 0 bỏ qua; test nghiệm thu không đổi từ `4ee7599a`. Tester thử 30 cách làm sai, test bắt được cả 30.
+- Dữ liệu thật, MCP client qua stdio (ở `f3fd5039` thêm cả HTTP nội bộ):
+
+| Câu hỏi | `total` | Dòng nhắc | Gọi lại với `limit = 10` |
+|---|---|---|---|
+| Thạc sĩ ở Đức, hạn tới 30/04/2027 | 103, như trước khi sửa | 6 bản ghi đúng nước, 11 bản khu vực | thấy 6/6 (`limit` mặc định: 2/6) |
+| Thạc sĩ ở Anh, hạn tới 31/03/2027 | 114 | 13 và 11 | thấy 0/13 |
+| Không hỏi nước, hạn tới 30/04/2027 | 183 | 106 học bổng | thấy 0/106 |
+
+- Quét 140 tổ hợp lọc: 130 có dòng nhắc và số nào cũng khớp phép đếm đối chiếu của Tester; 10 tổ hợp còn lại đúng là không có bản nào để nhắc. `items` rỗng (hạn từ năm 2030) vẫn có dòng nhắc. `total`, `items`, thứ tự và các ghi chú khác y hệt bản trước khi sửa (Builder so 18 lượt gọi, Tester so 5 lượt). Log của MCP và `ai/` không có tham số.
+- Claude thật (Sonnet, `claude -p` với cấu hình MCP tạm, mỗi câu một lần):
+
+| Câu | Câu nhắc đầu (`f3fd5039`) | Câu nhắc cuối (`e38c5157`) |
+|---|---|---|
+| Khoa học máy tính, thạc sĩ ở Đức, hạn tới hết 4/2027 | 7 lượt gọi. Đọc dòng nhắc, gọi lại, nêu 9 bản ghi đúng nước Đức, trong đó 6 bản chưa rõ hạn | 8 lượt gọi. Gọi lại với `limit = 10`, thấy đủ 6 bản, nêu "6 bản chưa rõ hạn" |
+| Thạc sĩ ở Anh, hạn nộp tới hết tháng 3/2027 | 9 lượt gọi. Nêu đúng 13 bản chưa rõ hạn | 9 lượt gọi. Như cũ |
+| Câu trên, thêm "kể tên các học bổng chưa rõ hạn" | 15 lượt gọi, 46 giây. Dò bằng nhiều lượt gọi và kể đúng 12 tên | 8 lượt gọi, 33 giây. Dừng, nói thẳng là chưa kể tên được vì công cụ không hiện các bản đó |
+
+  Ở cả ba câu, Claude không nói ai đủ điều kiện với các bản chưa rõ hạn và không coi các bản đó là chắc còn kịp; link, số tiền và ngày đều có trong kết quả công cụ. Ở `f3fd5039` còn một câu không hỏi nước (tiến sĩ, hạn trong tháng 2/2027): 2 lượt gọi, Claude nêu còn 60 học bổng chưa rõ hạn nộp.
+
+**Chưa thử.** Mỗi câu chỉ hỏi Claude một lần, nên khác biệt nhỏ giữa hai cột có thể do ngẫu nhiên. Chưa hỏi Claude với nước mà gọi lại chỉ thấy được một phần (Hàn 9/12, Nhật 5/28). Giới hạn còn lại ở mục 4, điểm 22 đến 24.
+
+**Kiểm tra cuối của Planner** (ở `e38c5157`, chạy tuần tự)
+
+- `chatbot/`: `ruff check`, `ruff format --check` sạch; pytest 2588 đạt, 88 bỏ qua, gồm 298 test nghiệm thu (chạy riêng bộ nghiệm thu: 298 đạt, 0 bỏ qua).
+- `ai/`: ruff sạch; pytest 104 đạt.
+- Harness: 24/24 test của hook; `ciConventions.mjs` so với `upstream/dev` không có vi phạm mới.
+- `git diff 4ee7599a..e38c5157 -- chatbot/tests/acceptance ai/tests/acceptance` trống. So với `dev`, nhánh chỉ đổi file trong `chatbot/` và `docs/build/mcpServer/`.
+- Hai commit code được chép sang nhánh `feat/mcpServer` trên máy chạy demo (`3819bf37`, `cc00be1a`, chưa push). Ở đó: ruff sạch, pytest 2538 đạt, 87 bỏ qua; gọi server qua stdio thì cả ba công cụ trả lời, dòng nhắc ra đúng ba con số ở bảng trên, log không có tham số.
