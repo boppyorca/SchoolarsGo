@@ -1,13 +1,14 @@
 # Báo cáo nghiệm thu MCP server ScholarsGo
 
-Ngày 26/12/2026 · nhánh `feat/mcpServer`, gốc `595dfdcb`, chưa push, chưa mở PR. Spec: `spec.md` cùng thư mục. Test nghiệm thu do Tester viết ở commit `53dac1f7`, không đổi từ đó.
+Ngày 26/12/2026 · nghiệm thu trên nhánh `feat/mcpServer`, gốc `595dfdcb`; code đã vào `dev` qua PR #117. Spec: `spec.md` cùng thư mục. Test nghiệm thu do Tester viết ở commit `53dac1f7`, không đổi từ đó.
 
-> Báo cáo này ghi lại lần nghiệm thu trên nhánh `feat/mcpServer` (commit `c79841b9`). Sau đó nhánh được gom với các nhánh chatbot khác và gộp code mới của nhóm: `backend/` và `frontend/` nay là `ScholarGo-api/` và `ScholarGo-ui/`, và test nghiệm thu được cập nhật đường dẫn (mốc mới `b8b3c553`). Mã commit, tên thư mục và số test bên dưới là của thời điểm nghiệm thu. Riêng vòng sửa 6 (mục 7) làm sau khi MCP server đã vào `dev`, trên nhánh `fix/mcpDeadlineNote`.
+> Báo cáo này ghi lại lần nghiệm thu trên nhánh `feat/mcpServer` (commit `c79841b9`). Sau đó nhánh được gom với các nhánh chatbot khác và gộp code mới của nhóm: `backend/` và `frontend/` nay là `ScholarGo-api/` và `ScholarGo-ui/`, và test nghiệm thu được cập nhật đường dẫn (mốc mới `b8b3c553`). Mã commit, tên thư mục và số test bên dưới là của thời điểm nghiệm thu. Riêng vòng sửa 6 (mục 7) làm sau khi MCP server đã vào `dev`, trên nhánh `fix/mcpDeadlineNote`; kết quả thử qua tunnel cố định (mục 8) cũng ghi trên nhánh đó. Nhánh `fix/mcpDeadlineNote` đã push ngày 26/12/2026, chưa mở PR vào `dev`.
 
 ## Kết quả
 
-- 26/26 tiêu chí đạt, sau 5 vòng sửa. Hai việc chưa ai thử vì cần tài khoản của chủ dự án: thêm URL vào giao diện Claude (thuộc AC-18) và mở Claude Desktop (thuộc AC-26).
+- 26/26 tiêu chí đạt, sau 5 vòng sửa. Lúc nghiệm thu còn hai việc chưa ai thử vì cần tài khoản của chủ dự án: thêm URL vào giao diện Claude (thuộc AC-18) và mở Claude Desktop (thuộc AC-26). Việc đầu chủ dự án đã làm ngày 26/12 trên Claude web (mục 8); Claude Desktop vẫn chưa ai thử.
 - Sau nghiệm thu, lần thử bằng Claude thật dẫn tới vòng sửa 6 với một tiêu chí mới, AC-27 (dòng nhắc bản chưa rõ hạn khi tìm theo khoảng hạn): đạt, nâng tổng số lên 27/27. Chi tiết ở mục 7.
+- Ngày 26/12 MCP server được thử qua tunnel cố định trên tên miền của chủ dự án: Tester chấm đạt mọi mục, và chủ dự án thêm URL vào Claude web, 25 lượt gọi công cụ đều thành công (16 `searchScholarships`, 9 `getScholarship`). Lần thử cũng lộ vài chỗ chưa tốt và còn phần chưa thử: mục 8.
 - Review toàn bộ diff tìm ra 1 lỗi blocking mà test không bắt được (thẻ báo còn hạn cho bậc học đã hết hạn). Lỗi đã sửa ở vòng 5; lượt đọc lại không còn lỗi blocking.
 - Cách xếp hạng mặc định là `tfidf`. `embed` không đạt quy tắc ở spec 4.6.
 
@@ -43,7 +44,7 @@ Ngày 26/12/2026 · nhánh `feat/mcpServer`, gốc `595dfdcb`, chưa push, chưa
 | AC-15 | đạt | MacBook M2 8 GB, 25/12/2026, 2 lô × 200 mục: maximum resident set size 929 MiB, peak memory footprint 1,15 GiB. Không nạp bge-m3 |
 | AC-16 | đạt | Trang có 125 dòng cho 10 hồ sơ (9 đến 16 dòng mỗi hồ sơ), chưa ô nào chọn sẵn, không có tên phương án, xuất được file |
 | AC-17 | đạt | Tester tự tính lại 40 ô, khớp `report.py`; mặc định `tfidf` đúng quy tắc. Nhãn do AI gán (mục 2) |
-| AC-18 | đạt | Cả 3 công cụ qua HTTP cục bộ và qua quick tunnel, không khóa (tunnel mở 93 giây rồi tắt). Chưa thử: thêm URL trong giao diện Claude |
+| AC-18 | đạt | Cả 3 công cụ qua HTTP cục bộ và qua quick tunnel, không khóa (tunnel mở 93 giây rồi tắt). Sau nghiệm thu, ngày 26/12 (mục 8): cả 3 công cụ qua tunnel cố định bằng MCP client; chủ dự án thêm URL vào Claude web, 25 lượt gọi `searchScholarships` và `getScholarship` đều thành công. Chưa thử: `recommendScholarships` gọi từ Claude web |
 | AC-19 | đạt | Cổng 8010 và 8001 chỉ nghe 127.0.0.1; qua tunnel `/`, `/health`, `/v1/rank`, `/docs` đều 404; tắt tunnel thì URL trả 530 |
 | AC-20 | đạt | Ghi, xóa, truncate, drop, tạo bảng đều bị Postgres từ chối (thử trên 5434); trên 5433 role chỉ SELECT được `v2.scholarships`; thiếu `MCP_DATABASE_URL` thì dừng với mã 1 |
 | AC-21 | đạt | Đúng 30 lượt / IP và 120 lượt / phút thì bị chặn, đợi 57 giây gọi lại được; body 70.000 byte trả 413; batch trả 400 |
@@ -111,6 +112,7 @@ Lấy địa chỉ `https://….trycloudflare.com` mà `cloudflared` in ra, thê
 - URL không có khóa và đổi sau mỗi lần bật: ai có địa chỉ cũng gọi được (chỉ đọc học bổng). Dùng xong thì Ctrl+C ở cả hai cửa sổ và gỡ connector.
 - Dữ liệu người dùng đi qua Claude (Anthropic) và Cloudflare trước khi tới máy này. Server không lưu, log không ghi tham số hay IP.
 - Role `mcp_reader` có 5 kết nối, mỗi tiến trình MCP dùng tới 4: chạy cùng lúc Claude Desktop, Claude Code và bản HTTP thì lúc đông có lượt báo "thử lại sau".
+- Có tên miền riêng trên Cloudflare thì dựng được tunnel cố định, địa chỉ không đổi giữa các lần bật: cách dựng và kết quả thử ở mục 8.
 
 ## 4. Lỗi minor còn lại
 
@@ -155,10 +157,14 @@ Không lỗi nào dưới đây chặn nghiệm thu. Mục có chữ "dữ liệ
 23. Bản còn mở có mốc hạn nằm ngoài khoảng được hỏi và còn một đợt chưa công bố ngày thì vắng mặt mà không được đếm, vì dòng nhắc chỉ đếm `state = "unknown"` (dữ liệu thật: Eiffel, mốc 06/01/2027; British Council Women in STEM, mốc 30/04/2027).
 24. `recommend.py` còn ghi cứng số 10 thay vì dùng `MAX_LIMIT` như `inputs.py` và `search.py`. Chú thích của `_undated_note` trong `search.py` ghi Claude "kết luận là không có", điều chưa lượt thử nào cho thấy.
 
+**Qua URL công khai (mục 8)**
+
+25. Request có header `Origin` không phải loopback bị trả 403, kể cả khi `Origin` là chính địa chỉ công khai: server nghe ở loopback nên SDK tự bật kiểm tra này (`http_server.py`, hàm `build_app`). Claude web không bị chặn; client có gửi `Origin`, thường là client chạy trong trang web, thì bị chặn.
+
 ## 5. Điều cần chủ dự án quyết định
 
-1. **Thử trong Claude:** thêm URL vào Claude và mở Claude Desktop là hai việc chưa ai thử được. Ngày 26/12 đã thử bằng Claude Code thật qua stdio và HTTP nội bộ (mục 7).
-2. **Push và PR:** nhánh chưa push. Nhánh còn thiếu 2 commit sửa luật harness đã có trên `upstream/dev`, nên merge trước khi mở PR. `.claude/settings.json` đang có thay đổi chưa commit do cài plugin, không thuộc nhánh này. Đã xong ngày 26/12: MCP server vào `dev` qua PR #117.
+1. **Thử trong Claude:** ngày 26/12 đã thử bằng Claude Code thật qua stdio và HTTP nội bộ (mục 7), và chủ dự án đã thêm URL vào Claude web, gọi được hai trong ba công cụ (mục 8). Còn chưa ai thử: `recommendScholarships` gọi từ Claude web, và mở Claude Desktop.
+2. **Push và PR:** MCP server đã vào `dev` qua PR #117 ngày 26/12. Nhánh `fix/mcpDeadlineNote` (vòng sửa 6 và mục 8) đã push ngày 26/12 nhưng chưa mở PR: cần quyết có mở PR vào `dev` hay không. Lúc push, `dev` đã có thêm 2 commit sau điểm tách nhánh; gộp thử không xung đột. Nhánh `feat/mcpServer` không push: nội dung nghiệm thu của nó đã vào `dev`, còn bản chép hai commit của vòng sửa 6 chỉ nằm trên máy chạy demo.
 3. **Dữ liệu rồi đo lại:** bổ sung tóm tắt và ngành cho học bổng, sau đó chụp lại và đo lại bốn cách xếp hạng (đã thống nhất làm sau). Các việc khác cho nhóm nằm ở `viecChoNhom.md`.
 4. **Nhãn precision@5:** nhãn do AI gán. Cần quyết có soát lại trước khi dùng số đo cho việc khác ngoài chọn mặc định hay không.
 5. **Luật backend (phương án 0):** đang cao nhất (0,66) nhưng quy tắc chỉ cho chọn giữa `embed` và `tfidf`. Đề nghị giữ `tfidf` và xét lại sau khi đo lại.
@@ -166,6 +172,7 @@ Không lỗi nào dưới đây chặn nghiệm thu. Mục có chữ "dữ liệ
 7. **Lỗi minor:** có mở việc sửa tiếp không. Đáng làm trước: mục 6 ("tiến sỹ"), mục 4 (bậc trong tên), mục 3 (ngày mở nhận đơn).
 8. **Phép kiểm hạn theo bậc của Tester:** ba script nằm ở thư mục tạm của phiên Tester, mất khi máy khởi động lại. Cần quyết có giữ lại để dò dữ liệu sau lần nạp tới hay không.
 9. **Xem riêng bản chưa rõ hạn:** có thêm cho `searchScholarships` một cách chỉ liệt kê bản chưa rõ hạn hay không. Hiện Claude nêu được số bản. Với nước có nhiều bản có hạn (Anh, Nhật) thì một lượt tìm không lấy được tên; dò nhiều lượt thì được (với câu nhắc đầu, Claude gọi 15 lượt và kể đúng 12 tên ở Anh), nhưng câu nhắc hiện tại dặn Claude dừng nên người dùng không nhận được tên nào (mục 7). Việc này đổi giao diện công cụ nên cần duyệt.
+10. **Tunnel cố định:** địa chỉ không đổi giữa các lần bật và không có khóa (mục 8). Cần quyết giữ cách dùng theo giả định 7 của spec (chỉ bật lúc kiểm chứng hoặc demo), hay thêm xác thực nếu muốn bật lâu hơn.
 
 ## 6. Kiểm tra cuối của Planner
 
@@ -231,3 +238,70 @@ Reviewer đọc diff của `f3fd5039`: không lỗi blocking, phần đếm đú
 - Harness: 24/24 test của hook; `ciConventions.mjs` so với `upstream/dev` không có vi phạm mới.
 - `git diff 4ee7599a..e38c5157 -- chatbot/tests/acceptance ai/tests/acceptance` trống. So với `dev`, nhánh chỉ đổi file trong `chatbot/` và `docs/build/mcpServer/`.
 - Hai commit code được chép sang nhánh `feat/mcpServer` trên máy chạy demo (`3819bf37`, `cc00be1a`; bản chép chỉ nằm trên máy đó). Ở đó: ruff sạch, pytest 2538 đạt, 87 bỏ qua; gọi server qua stdio thì cả ba công cụ trả lời, dòng nhắc ra đúng ba con số ở bảng trên, log không có tham số.
+
+## 8. Thử qua tunnel cố định (26/12/2026)
+
+Chủ dự án có tên miền riêng trên Cloudflare và yêu cầu dựng tunnel cố định cho MCP server, để địa chỉ công khai không đổi sau mỗi lần bật như quick tunnel. Lần thử này không đổi code. Server chạy từ bản chép trên nhánh `feat/mcpServer` của máy chạy demo (mục 7): code trong `chatbot/chatbot/mcp/` và `ai/app/` giống `e38c5157`, chỉ khác một chú thích về đường dẫn. Tên miền, mã tunnel và file cấu hình của `cloudflared` nằm ngoài repo.
+
+**Cách dựng.** Chủ dự án tự đăng nhập Cloudflare trong trình duyệt ở lệnh đầu; Planner chạy các lệnh còn lại.
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create <tên tunnel>
+cloudflared tunnel route dns <tên tunnel> <tên miền con>
+# viết file cấu hình của cloudflared (hai luật, xem bên dưới) rồi kiểm
+cloudflared tunnel ingress validate
+cloudflared tunnel --no-autoupdate run <tên tunnel>
+```
+
+- File cấu hình chỉ có hai luật: tên miền con trỏ về cổng 8010 trên loopback, kèm `httpHostHeader` như ở lệnh quick tunnel của mục 3; luật cuối là `http_status:404`.
+- `ai/` (`RANK_MODEL=tfidf`) và MCP server bật bằng lệnh ở mục 3, với môi trường tối thiểu để biến môi trường của phiên làm việc không theo vào tiến trình mở ra ngoài.
+- Chứng chỉ HTTPS của tên miền có sẵn khi tunnel lên, không gặp lỗi SSL.
+
+**Tester chấm.** MCP client của SDK gọi qua địa chỉ công khai, từ 19:58 đến 20:17. Hồ sơ giả: computer science, thạc sĩ ở Đức, GPA 8,5/10, IELTS 6,5, hạn từ 01/01/2027 tới 30/06/2027.
+
+| Mục | Kết quả | Bằng chứng |
+|---|---|---|
+| Liệt kê công cụ | đạt | Đúng 3 công cụ, cả ba `readOnlyHint = true`, giống nhau ở 12 phiên |
+| `searchScholarships`, mốc đối chiếu | đạt | Thạc sĩ ở Đức, hạn tới 30/04/2027: `total` 103, dòng nhắc nêu 6 bản ghi đúng nước và 11 bản khu vực, khớp mục 7 |
+| `searchScholarships`, đủ hồ sơ | đạt | `total` 97; 10 thẻ đều còn mở, hạn trong khoảng hỏi, không bản nào đòi cao hơn hồ sơ. Không thẻ nào ghi đúng nước Đức, ghi chú có nói rõ |
+| `getScholarship` theo id | đạt | Hai bản. Bản thứ nhất: bậc và IELTS đạt; GPA, quốc tịch, tuổi chưa rõ. Bản thứ hai có đủ ba nhãn: bậc và GPA đạt, IELTS thiếu, quốc tịch và tuổi chưa rõ |
+| `getScholarship` theo tên đầy đủ | đạt | Ra đúng bản đó; bản không có hạn thì có câu nói rõ là chưa rõ |
+| `recommendScholarships` | đạt | `rankedBy = score`, 10 bản, không bản nào có tiêu chí thiếu, nhiều nhất 1 lý do mỗi bản |
+| Mọi kết quả | đạt | Đủ link nguồn, hạn nộp hoặc câu nói rõ, ngày cập nhật dữ liệu, `dataNotice` |
+| Tunnel và HTTP nội bộ cho cùng dữ liệu | đạt | 30/30 phép so giống hệt từng ký tự, giữa các lần gọi và giữa hai đường |
+| Đường ngoài `/mcp` | đạt | GET `/`, `/health`, `/docs`, `/v1/rank` và POST `/v1/rank` đều 404; `/mcp/`, `/openapi.json`, `/metrics` và ba đường `/.well-known/oauth-…` cũng 404; GET `/mcp` trả 405 |
+| Cổng chỉ nghe loopback | đạt | Cổng của `ai/`, MCP server, Postgres và cổng số đo của `cloudflared`: nối từ địa chỉ mạng nội bộ của máy không được, nối từ loopback thì được |
+| Log không ghi điều người dùng gửi | đạt | Gọi cả ba công cụ với giá trị đánh dấu, thêm hai lượt cố ý sai: 0 lần xuất hiện trong log của MCP, `ai/` và `cloudflared` |
+| Tunnel | đạt | 4 kết nối, không rớt và không nối lại lần nào trong lúc thử, 0 lỗi request |
+
+Thời gian từng lượt, tính bằng mili giây, đo ba lần từ chính máy chạy server sau khi WARP tắt:
+
+| Lượt | Qua tunnel | HTTP nội bộ |
+|---|---|---|
+| Mở phiên, kiểu mặc định của SDK | 638 / 585 / 240 | 2 / 2 / 2 |
+| Mở phiên, kiểu `initialize` | 1564 / 523 / 468 | 3 / 5 / 3 |
+| Liệt kê công cụ, phiên mặc định | 648 / 620 / 1853 | 1 / 2 / 1 |
+| Liệt kê công cụ, phiên `initialize` | 846 / 1096 / 1283 | 3 / 3 / 3 |
+| Tìm, mốc đối chiếu | 222 / 357 / 201 | 76 / 57 / 98 |
+| Tìm, đủ hồ sơ | 1137 / 230 / 232 | 63 / 111 / 76 |
+| Chi tiết theo id, bản thứ nhất | 159 / 176 / 153 | 40 / 48 / 51 |
+| Chi tiết theo id, bản thứ hai | 153 / 343 / 457 | 39 / 56 / 49 |
+| Chi tiết theo tên | 563 / 1464 / 193 | 95 / 125 / 93 |
+| Gợi ý | 667 / 367 / 315 | 171 / 210 / 209 |
+
+Bảng này không dùng để đoán tốc độ Claude sẽ thấy: nó đo từ máy chạy server, đi ra Cloudflare rồi quay lại (xem điểm 4 bên dưới).
+
+**Chủ dự án thử trong Claude web.** Chủ dự án thêm địa chỉ công khai vào Claude web và dùng thử. Log của server ghi 25 lượt gọi công cụ trong 15 giây, đi thành ba đợt 7, 9 và 9 lượt: 16 lượt `searchScholarships` và 9 lượt `getScholarship`, tất cả `code=ok`, không có cảnh báo hay lỗi. Server xử lý mỗi lượt từ 21 đến 839 mili giây, trung vị 58. Log không ghi ai gọi hay hỏi gì; chủ dự án xác nhận 25 lượt này là của mình.
+
+**Phần chưa tốt**
+
+1. **WARP làm client trên chính máy này gọi hỏng.** Lúc bắt đầu thử, máy chạy server đang bật Cloudflare WARP. Khi đó việc phân giải tên trên máy chập chờn (resolver trả SERVFAIL, "Upstream request timed out") và mở một kết nối mới mất 5,6 đến 7 giây với cả Google. Client của Tester mở phiên qua tên miền hỏng 2/2 lần với lỗi `httpx2.ConnectError: [Errno 8] nodename nor servname provided, or not known`, trong khi qua HTTP nội bộ thì được. Hai phiên khác lúc WARP còn bật thì nối được nhưng chậm: mở phiên mất 7,85 giây (Planner, 19:55) và 5,73 giây (Tester, 20:06). WARP tắt lúc 20:08; sau đó Tester đo lại 3 lần, cách nhau hơn một phút, đạt cả 3. Mới thấy một lần tắt, chưa bật lại để so, nên WARP mới là nguyên nhân nhiều khả năng chứ chưa chắc chắn. Tunnel không rớt khi WARP đổi trạng thái.
+2. **Server từ chối `Origin` lạ.** Request có header `Origin` không phải loopback nhận 403 "Invalid Origin header": thử với `https://claude.ai` và với chính địa chỉ công khai đều bị từ chối; không có `Origin` thì 200. Tài liệu connector của Anthropic kể việc kiểm `Origin` quá chặt là một nguyên nhân nối hỏng thường gặp, nhưng không nói Claude có gửi header này hay không. Thực tế Claude web không bị chặn: 25 lượt gọi ở trên đều qua. Client có gửi `Origin`, thường là client chạy trong trang web, thì bị chặn. Chưa sửa gì (mục 4, điểm 25).
+3. **`http://` không tự chuyển sang `https://`.** Qua `http://`, request vẫn tới server (`/health` trả 404, GET `/mcp` trả 405), nên ai dán nhầm `http://` thì đoạn tới Cloudflare không mã hóa. Chủ dự án đã quyết bật "Always Use HTTPS" ở Cloudflare; lần kiểm gần nhất, lúc 20:50 cùng ngày, `http://` vẫn chưa chuyển hướng.
+4. **Đường từ máy này tới Cloudflare có lúc chậm.** Sau khi WARP tắt, 12/40 lần mở kết nối mới tới các địa chỉ Cloudflare của tên miền bị thêm 1 đến 2 giây, trong khi tới Google là 0/10. Vì vậy bảng thời gian có lượt vọt lên hơn 1 giây dù server chỉ mất 17 đến 198 mili giây. Theo tài liệu của Anthropic, Claude gọi từ hạ tầng của họ nên không đi qua đoạn mạng này; chưa đo được từ mạng khác.
+5. **Địa chỉ cố định, không khóa.** Quick tunnel đổi địa chỉ mỗi lần bật; tunnel cố định thì không, và vẫn không có khóa: ai biết địa chỉ đều gọi được mỗi khi tunnel bật (chỉ đọc học bổng, trong các trần ở mục 4, điểm 16). Trong lúc thử có khoảng 13 request không phải của Tester hay Planner, đều nhận 404 hoặc 405, không lượt nào gọi công cụ; chưa rõ của ai. Giả định 7 của spec vẫn giữ: tunnel chỉ bật lúc kiểm chứng hoặc demo (mục 5, điểm 10).
+
+**Chưa thử.** `recommendScholarships` gọi từ Claude web (25 lượt gọi ở trên chỉ dùng hai công cụ kia); Claude Desktop; Claude trên điện thoại; tunnel sau khi máy ngủ rồi thức lại; nối từ một mạng khác. Cũng chưa ai xem lại câu trả lời của Claude web ở lượt thử trên: log chỉ ghi tên công cụ, kết quả và thời gian.
+
+**Kiểm tra của Planner.** Trước khi giao Tester, Planner tự gọi cả ba công cụ bằng MCP client qua địa chỉ công khai: mốc đối chiếu ra 103 bản với dòng nhắc 6 và 11, gợi ý xếp theo điểm. Planner cũng tự thử lại và thấy khớp với Tester: đường ngoài `/mcp` trả 404, bốn cổng chỉ nghe loopback, `Origin` lạ bị 403, `http://` không chuyển hướng, log không chứa giá trị đã gửi, và Cloudflare không chặn theo tên client (thử 5 giá trị User-Agent). Hai dải địa chỉ mà tài liệu của Anthropic nêu cho connector đều nằm trong các dải `quota.py` coi là dùng chung. Không chạy lại bộ test vì code không đổi; số test ở mục 7.
