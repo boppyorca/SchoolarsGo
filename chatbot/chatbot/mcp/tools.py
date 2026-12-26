@@ -38,7 +38,8 @@ READ_ONLY = ToolAnnotations(
 SEARCH_ABOUT = (
     "Tìm học bổng còn mở trong dữ liệu ScholarsGo (dành cho sinh viên Việt Nam), lọc theo nước, bậc học, "
     "điểm của người hỏi và khoảng hạn nộp. Học bổng không ghi mức điểm tối thiểu vẫn được giữ, xếp sau và "
-    "nêu trong unknownCriteria. Chỉ nói những gì có trong kết quả, kèm sourceUrl."
+    "nêu trong unknownCriteria. Lọc theo khoảng hạn thì bản chưa rõ hạn không nằm trong items, notes nêu số "
+    "bản đó. Chỉ nói những gì có trong kết quả, kèm sourceUrl."
 )
 GET_ABOUT = (
     "Xem chi tiết một học bổng theo id (lấy từ kết quả tìm kiếm) hoặc theo tên, đưa đúng một trong hai. Có "

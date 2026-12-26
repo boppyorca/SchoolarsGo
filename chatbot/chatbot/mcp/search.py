@@ -36,6 +36,8 @@ class Found(NamedTuple):
     unknown: list[str]
     no_degree: bool
     day: date | None
+    # Có hỏi khoảng hạn mà học bổng chưa rõ hạn: không vào danh sách, chỉ được đếm để nhắc trong notes
+    undated: bool
 
     def rank(self) -> tuple:
         vague = len(self.unknown) + self.no_degree
@@ -70,12 +72,13 @@ def _check(item: Scholarship, filters: Filters, today: date) -> Found | None:
             return None
 
     day = next(iter(coming_days(item, today, filters.days)), None)
-    if filters.days and not day:
+    undated = bool(filters.days) and item.facts.state == "unknown"
+    if filters.days and not day and not undated:
         return None
     if passed_round(item, today, filters.degree):
         # Vẫn giữ trong danh sách, nhưng không để hạn của bậc khác đưa nó lên đầu
         day = None
-    return Found(item, match, unknown, bool(filters.degree and not degrees), day)
+    return Found(item, match, unknown, bool(filters.degree and not degrees), day, undated)
 
 
 def reading_notes(cards: list[dict]) -> list[str]:
@@ -102,14 +105,32 @@ def country_note(matches: list[CountryMatch | None]) -> str:
     )
 
 
-def _notes(found: list[Found], shown: list[Found], filters: Filters) -> list[str]:
+def _undated_note(undated: list[Found], filters: Filters) -> str:
+    """Không nhắc thì Claude trả lời như thể ngoài danh sách không còn học bổng nào."""
+    exact = sum(each.match == "exact" for each in undated)
+    counted = (
+        f"{exact} bản ghi đúng nước, {len(undated) - exact} bản chỉ ghi khu vực hoặc quốc tế"
+        if filters.place
+        else f"{len(undated)} học bổng"
+    )
+    # Đừng hứa gọi lại là thấy hết: bản chưa rõ hạn xếp sau mà mỗi lượt chỉ hiện tối đa 10 bản
+    return (
+        f"Còn {counted} khớp các điều kiện khác nhưng chưa rõ hạn nên không nằm trong danh sách này: gọi "
+        "lại không kèm deadlineFrom, deadlineTo để xem. Khi đó bản có hạn xếp trước, chưa thấy thì lọc "
+        "thêm nước hoặc bậc."
+    )
+
+
+def _notes(found: list[Found], shown: list[Found], undated: list[Found], filters: Filters) -> list[str]:
+    reminder = [_undated_note(undated, filters)] if undated else []
     if not found:
-        return ["Không có học bổng còn mở nào khớp mọi điều kiện. Thử bỏ bớt một điều kiện."]
+        return ["Không có học bổng còn mở nào khớp mọi điều kiện. Thử bỏ bớt một điều kiện.", *reminder]
     notes = []
     if len(found) > len(shown):
         notes.append(f"Hiện {len(shown)} trên {len(found)} học bổng. Tăng limit (tối đa 10) hoặc lọc thêm.")
     if filters.place:
         notes.append(country_note([each.match for each in found]))
+    notes += reminder
     if any(each.unknown for each in shown):
         notes.append(
             "unknownCriteria: học bổng không ghi mức điểm tối thiểu đó, chưa kết luận được là đủ điểm."
@@ -125,8 +146,9 @@ def search_scholarships(store: Store, filters: Filters, limit: int, today: date)
         check_place(filters.place, (item.record["country"] for item in scholarships))
     except UnknownPlace:
         return {"total": None, "items": [], "notes": [UNKNOWN_PLACE]}
-    checked = (_check(item, filters, today) for item in scholarships)
-    found = sorted((each for each in checked if each), key=Found.rank)
+    checked = [each for item in scholarships if (each := _check(item, filters, today))]
+    undated = [each for each in checked if each.undated]
+    found = sorted((each for each in checked if not each.undated), key=Found.rank)
     shown = found[:limit]
     items = [
         {
@@ -138,5 +160,5 @@ def search_scholarships(store: Store, filters: Filters, limit: int, today: date)
     return {
         "total": len(found),
         "items": items,
-        "notes": _notes(found, shown, filters) + reading_notes(items),
+        "notes": _notes(found, shown, undated, filters) + reading_notes(items),
     }
