@@ -164,12 +164,16 @@ def _values(item: dict) -> list:
     return [json.dumps(item[name]) if name == "deadlines" else item.get(name) for name in COLUMNS]
 
 
+def insert(connection: psycopg.Connection, rows: list[dict]) -> None:
+    slots = ", ".join(["%s"] * len(COLUMNS))
+    command = f"INSERT INTO v2.scholarships ({', '.join(COLUMNS)}) VALUES ({slots})"
+    with connection.cursor() as cursor:
+        cursor.executemany(command, [_values(item) for item in rows])
+
+
 def fill(connection: psycopg.Connection) -> None:
     """Dựng schema v2 bằng đúng migration của dự án, trên container tạm."""
     with connection.transaction():
         run_migrations(connection, migration_files())
         create_schema(connection, "v2")
-    slots = ", ".join(["%s"] * len(COLUMNS))
-    command = f"INSERT INTO v2.scholarships ({', '.join(COLUMNS)}) VALUES ({slots})"
-    with connection.cursor() as cursor:
-        cursor.executemany(command, [_values(item) for item in ROWS])
+    insert(connection, ROWS)

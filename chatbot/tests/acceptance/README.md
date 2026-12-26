@@ -34,6 +34,7 @@ Không chia nhỏ phần thứ ba để chạy song song: các test đó dùng c
 | `test_ac_http.py` | AC-18, AC-19 (phần cục bộ), AC-21, AC-22 |
 | `test_ac_reader.py` | AC-20 |
 | `test_ac_privacy.py` | AC-23, AC-24 |
+| `test_ac_deadline_note.py` | AC-27 |
 | `ai/tests/acceptance` | AC-9, AC-10, AC-14 (phần không cần model), AC-16 (10 hồ sơ), AC-17 (công thức), AC-23 (log của `ai/`) |
 
 ## Giao diện ngoài spec
@@ -70,6 +71,15 @@ Spec không ghi những điểm này nên test phải tự chọn. Muốn đổi
 - Log mỗi lượt gọi có tên công cụ, kể cả lượt bị từ chối.
 - Body quá 64 KB trả 413; đường dẫn khác `/mcp` trả 404.
 - Trần 40.000 ký tự tính tổng khối chữ và `structuredContent` (spec 4.7).
+
+**AC-27**
+
+- Dòng nhắc là một phần tử của `notes`, có đủ ba cụm `chưa rõ hạn`, `deadlineFrom`, `gọi lại`. Không dòng nào khác có cả hai cụm đầu. Chữ hoa hay thường đều được, trừ `deadlineFrom`.
+- Có hỏi nước: dòng đó có `N bản ghi đúng nước` và `M bản chỉ ghi khu vực`, viết bằng chữ số, luôn đủ cả hai kể cả khi một số bằng 0. Không hỏi nước: có `N học bổng`, không có chữ "đúng nước".
+- Số đếm là mọi bản khớp, không phụ thuộc `limit`.
+- Được đếm: mọi bản `state = "unknown"`, gồm bản chỉ có hạn nộp đơn vào trường và bản có đợt trước đã qua mà đợt sau chưa công bố ngày. Lọc theo bậc thì bản không ghi bậc cũng được đếm, như trong `items`. Bản không có link nguồn hợp lệ thì không, vì gọi lại cũng không thấy.
+- Không nhận ra tên nước (`total = null`) thì không có dòng này.
+- Dữ liệu của file này không nằm trong `ROWS` của `seed.py`: bản khu vực chưa rõ hạn khớp mọi nước châu Âu nên làm đổi kết quả của test khác. File tự thêm lúc bắt đầu và xóa khi xong.
 
 **AC-14, AC-17 (trong `ai/`)**
 
