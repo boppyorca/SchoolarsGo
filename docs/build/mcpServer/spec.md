@@ -80,7 +80,7 @@ Tên trường là hợp đồng để Tester viết test trước. Mọi công 
 - Vào: `country`, `degree` (`Bachelor` / `Master` / `PhD`), `gpa` + `gpaScale` (4 / 5 / 10 / 100, mặc định 4), `ielts`, `deadlineFrom`, `deadlineTo` (YYYY-MM-DD), `limit` (1–10, mặc định 5). Tất cả tùy chọn.
 - Ra: `{ total, items[], notes[], dataNotice }`.
 - `gpa`, `ielts` là điểm của người hỏi: bỏ bản yêu cầu cao hơn; bản không ghi yêu cầu vẫn giữ, xếp sau và ghi trong `unknownCriteria`.
-- Có `deadlineFrom` / `deadlineTo` thì chỉ trả bản có mốc hạn trong khoảng đó.
+- Có `deadlineFrom` / `deadlineTo` thì chỉ trả bản có mốc hạn trong khoảng đó. Bản chưa rõ hạn (`state = "unknown"`) vì thế không nằm trong `items`; có bản như vậy khớp mọi điều kiện còn lại thì `notes` nêu số bản và cách xem (mục 4.7, vòng sửa 6).
 
 **`getScholarship`**
 - Vào: `id` hoặc `name` (đúng một trong hai); `profile` tùy chọn: `gpa`, `gpaScale`, `certificates[{type, score}]`, `targetDegree`.
@@ -145,6 +145,7 @@ Tên trường là hợp đồng để Tester viết test trước. Mọi công 
 - Sau vòng sửa 2 đến 4 (tìm theo tên): chữ chung (bậc học, đối tượng, mức hỗ trợ) và tên nước không được thu một nhóm nhiều bản thành một bản trả thẳng; gõ không dấu, chữ hoa hay chữ thường cho cùng kết quả; tên chỉ là ngành hoặc kèm sai nước thì "không tìm thấy".
 - Sau review (vòng sửa 5): thẻ của bản đang mở mà có mốc hạn học bổng đã qua, hoặc các mốc có phạm vi khác nhau, thì `deadlineText` có câu `LƯU Ý` do code viết, và công cụ 1, 3 thêm một dòng `notes`. Khi người gọi nêu bậc, mốc ghi rõ cho bậc đó đã qua và mọi mốc còn lại đều ghi rõ cho bậc khác, thì `deadline = null` dù `state = open` và `deadlineText` nói mốc của bậc đó đã qua. Phạm vi không nêu bậc hoặc đọc không chắc thì chỉ dùng câu chung; học bổng vẫn ở trong danh sách. Phạm vi của mốc vẫn chỉ nằm trong `webText.deadlines`.
 - Sau review: tên chỉ khớp theo chữ cái đầu của tiêu đề, hoặc nêu bậc khác bậc dữ liệu ghi, thì trả `candidates` (kể cả khi chỉ có một bản) kèm ghi chú. Dòng dữ liệu có mốc hạn hỏng bị bỏ qua, log chỉ ghi id và loại lỗi. `dataNotice` nêu cả `title`, `provider`, `country`, `degree` là chữ từ web.
+- Sau lần thử bằng Claude thật (vòng sửa 6, chủ dự án duyệt 2026-12-26): lọc theo khoảng hạn làm bản chưa rõ hạn biến mất mà kết quả không nhắc, nên Claude trả lời như thể không còn học bổng nào ở nước được hỏi. Từ vòng này, khi có `deadlineFrom` hoặc `deadlineTo` và có bản `state = "unknown"` khớp mọi điều kiện còn lại (nước, bậc, GPA, IELTS), `notes` của công cụ 1 có đúng một dòng chứa cụm `chưa rõ hạn` và tên tham số `deadlineFrom`: dòng đó nêu số bản bị để ngoài danh sách và dặn gọi lại không kèm khoảng hạn để xem. Có hỏi nước thì nêu riêng `N bản ghi đúng nước` và `M bản chỉ ghi khu vực` (đếm như ghi chú về nước); không hỏi nước thì nêu `N học bổng`. Dòng này có cả khi `items` rỗng. Không lọc theo hạn, hoặc không có bản nào như vậy, thì không có dòng này. `total`, `items` và thứ tự xếp không đổi. Bản có mốc hạn nằm ngoài khoảng không được đếm vào dòng này.
 - Giao diện chi tiết test dựa vào: `chatbot/tests/acceptance/README.md`, mục "Giao diện ngoài spec".
 
 ## 5. Tiêu chí nghiệm thu
@@ -201,6 +202,12 @@ Kết quả từng tiêu chí: pass / fail / not_tested, kèm bằng chứng. Te
 |---|---|
 | AC-25 | `ruff check`, `ruff format --check`, `pytest` qua ở cả `chatbot/` và `ai/`; không có thay đổi ngoài `chatbot/`, `ai/`, `docs/build/mcpServer/`; test nghiệm thu không đổi từ commit của Tester |
 | AC-26 | README có cách nối Claude Desktop, Claude Code và URL, cách bật / tắt, và dữ liệu đi qua đâu |
+
+### Vòng sửa 6: dòng nhắc bản chưa rõ hạn
+
+| Mã | Tiêu chí |
+|---|---|
+| AC-27 | `searchScholarships` có `deadlineFrom` hoặc `deadlineTo`: bản chưa rõ hạn khớp mọi điều kiện còn lại không nằm trong `items` nhưng được đếm trong đúng một dòng `notes` theo mục 4.7 (tách bản ghi đúng nước và bản khu vực khi có hỏi nước), kể cả khi `items` rỗng. Bản bị loại vì nước, bậc, GPA hay IELTS, bản đã đóng, và bản có hạn ngoài khoảng không được đếm. Không lọc theo hạn hoặc không có bản nào như vậy thì không có dòng đó |
 
 ## 6. Giả định
 
